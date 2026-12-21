@@ -28,10 +28,9 @@
 
 ## Why Webxtract?
 
-- **Tiny footprint (`98.8 KB` gzipped)**: A zero-DOM streaming HTML parser plus `29.5 KB` of quantized gradient-boosted decision trees (`tiny.bin`).
+- **Tiny footprint (`98.8 KB` gzipped)**
 - **Fast (`~4.6 ms` median)**: ~5.7× faster than Mozilla Readability + `jsdom`, with zero network calls and zero script execution.
-- **Handles missing authors honestly**: Predicts a clean `authors: []` array on uncredited posts instead of hallucinating site names, dates, or CMS slugs.
-- **Runs anywhere**: Node.js 20+, Cloudflare Workers / Edge runtimes, browsers (see [`site/`](site/)), and Python.
+- **Runs anywhere**: Node.js 20+, Cloudflare Workers / Edge runtimes, browsers (see [`site/`](site/)), and Python (unreleased).
 
 ---
 
