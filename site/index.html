@@ -17,14 +17,14 @@
       <a class="brand" href="#">
         <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="2" y="2" width="20" height="20" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2" />
-          <rect x="6" y="6" width="12" height="3.2" fill="#006fe6" />
+          <rect x="6" y="6" width="12" height="3.2" fill="var(--accent)" />
           <rect x="6" y="11.4" width="7" height="2" fill="currentColor" opacity="0.55" />
           <rect x="6" y="15.4" width="12" height="2.4" fill="currentColor" />
         </svg>
         <span>webxtract</span>
       </a>
       <nav class="topnav" aria-label="Links">
-        <a href="#demo">live demo</a>
+        <a href="#demo">demo</a>
         <a href="#benchmarks">benchmarks</a>
         <a href="#how-it-works">how it works</a>
       </nav>
@@ -56,7 +56,6 @@
     <section id="demo" aria-label="Webxtract demo">
       <div class="wx">
         <div class="wx-start">
-          <div class="wx-mark">[ live demo ]</div>
           <form aria-label="Extract an article" novalidate>
             <div class="wx-field">
               <a class="wx-link" aria-label="Open article URL in a new tab" target="_blank" rel="noopener noreferrer">
@@ -87,8 +86,6 @@
               data-url="https://stripe.com/blog/how-we-built-it-real-time-analytics-for-stripe-billing">Stripe</button>
             <button type="button"
               data-url="https://blog.cloudflare.com/dns-cache-memory-optimization-1111/">Cloudflare</button>
-            <button type="button"
-              data-url="https://www.anthropic.com/engineering/building-effective-agents">Anthropic</button>
             <button type="button"
               data-url="https://engineering.fb.com/2021/07/22/core-infra/mysql/">Meta</button>
             <button type="button"
@@ -200,7 +197,16 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <h2>How it works</h2>
       </div>
       <p class="how-intro">
-        Extracting an article doesn't require understanding quantum physics or running a browser engine. It's a structural pattern-recognition problem: separating headlines, bylines, dates, and main prose from navigation, sidebars, and cookie banners.
+        I trained Webxtract on 1,384 real HTML pages across 599 domains, including 777 engineering articles with reviewed annotations.
+      </p>
+      <ol class="how-steps">
+        <li>Webxtract splits raw HTML into small blocks of text, like headings, paragraphs, and links.</li>
+        <li>It measures each block’s position, length, HTML tags, and relationship to surrounding blocks.</li>
+        <li>A set of tiny, trained decision trees uses these clues to predict which blocks belong to the title, authors, publication date, and article body.</li>
+        <li>The selected blocks are stitched together into a structured article and returned to your code.</li>
+      </ol>
+      <p class="how-intro">
+        Because the models learn patterns in how websites organize content, they can generalize to layouts they’ve never seen before, without requiring site-specific extraction rules.
       </p>
       <pre class="arch-diagram" aria-label="Architecture diagram">  <span class="arch-io">INPUT</span>   raw HTML string  <span class="arch-note">(&lt;html&gt;...&lt;/html&gt;)</span>
 <span class="arch-line">                           |</span>
@@ -226,29 +232,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 <span class="arch-line">                           |</span>
 <span class="arch-line">                           v</span>
   <span class="arch-io">OUTPUT</span>  { isArticle, title, authors, publishedAt, bodyText }</pre>
-      <div class="how-grid">
-        <div class="how-step">
-          <div class="how-num">01 / tokenize</div>
-          <h3>Streaming HTML pass</h3>
-          <p>
-            A single streaming pass (<code>htmlparser2</code>) turns raw HTML into atomic text blocks plus structured metadata (JSON-LD, OpenGraph, <code>&lt;time&gt;</code>, landmarks) — without allocating a full browser DOM.
-          </p>
-        </div>
-        <div class="how-step">
-          <div class="how-num">02 / featurize</div>
-          <h3>Structural &amp; layout signals</h3>
-          <p>
-            Each block and candidate gets dense numerical features: DOM depth, link density, prose concentration, neighbor windows, distance to <code>&lt;h1&gt;</code>, metadata agreement, and name-shape cues.
-          </p>
-        </div>
-        <div class="how-step">
-          <div class="how-num">03 / score (29.5 KB)</div>
-          <h3>7 quantized tree forests</h3>
-          <p>
-            Seven tiny gradient-boosted forests packed into <code>tiny.bin</code> score page type, title, publish date, body blocks, two-pass competing authors, and a page-level presence gate to return <code>[]</code> on uncredited posts.
-          </p>
-        </div>
-      </div>
     </section>
 
     <!-- Footer -->

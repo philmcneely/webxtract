@@ -1,15 +1,16 @@
 :root {
   color-scheme: light;
-  --paper: #faf9f5;
-  --paper-raised: #f3f2ec;
+  --paper: #f2f0e8;
+  --paper-raised: #ebe9df;
+  --sheet: #fcfbf7;
   --ink: #32332f;
   --ink-strong: #11120f;
-  --muted: #72736b;
-  --line: #cbc9be;
-  --line-bright: #a9a79c;
-  --accent: #006fe6;
-  --accent-soft: rgba(0, 111, 230, 0.09);
-  --bar-muted: #b3cfe7;
+  --muted: #5e635b;
+  --line: #c4c4b7;
+  --line-bright: #a2a597;
+  --accent: #15533d;
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+  --bar-muted: #acc7b6;
 }
 
 * {
@@ -167,9 +168,9 @@ button, input, textarea {
   justify-content: space-between;
   gap: 1.25rem;
   border: 1px dashed var(--line);
-  background: var(--paper-raised);
+  background: #e3e1d6;
   padding: 0.5rem 0.9rem;
-  font-size: 13px;
+  font-size: clamp(14px, 4vw, 16px);
   color: var(--ink-strong);
   margin-bottom: 1.1rem;
 }
@@ -209,7 +210,7 @@ button, input, textarea {
 .view-tab.active {
   color: var(--accent);
   background: var(--accent-soft);
-  border-color: rgba(0, 111, 230, 0.25);
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .api-code {
@@ -221,10 +222,10 @@ button, input, textarea {
 }
 
 /* Syntax tokens (JS / Python) */
-.sk { color: #dc224d; }
-.ss { color: #178c47; }
-.sf { color: #9a7808; }
-.sc { color: #8c8c85; font-style: italic; }
+.sk { color: #af2949; }
+.ss { color: #21643f; }
+.sf { color: #795810; }
+.sc { color: #62665c; font-style: italic; }
 
 /* Buttons */
 .btn, .btn-ghost {
@@ -280,14 +281,10 @@ button, input, textarea {
 
 #demo .wx {
   color-scheme: light;
-  --ink: #1d2228;
-  --quiet: #666967;
-  --rule: #dad9d2;
-  --line: #aaa99f;
-  --blue: #0864c9;
-  --action: #0666d8;
-  --paper: #faf9f5;
-  --sheet: #fff;
+  --ink: #202620;
+  --quiet: var(--muted);
+  --rule: #d7d8cd;
+  --line: var(--line-bright);
   --pad: clamp(16px, 4.5cqi, 38px);
   position: relative;
   text-align: left;
@@ -332,12 +329,6 @@ button, input, textarea {
   background: var(--paper);
   padding: 24px var(--pad) 20px;
   border-bottom: 1px dashed var(--rule);
-}
-
-#demo .wx-mark {
-  font: 13px/1.3 var(--mono);
-  color: var(--blue);
-  margin-bottom: 17px;
 }
 
 #demo button {
@@ -388,8 +379,8 @@ button, input, textarea {
 }
 
 #demo .wx-field:focus-within {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 #demo .wx-link {
@@ -402,7 +393,7 @@ button, input, textarea {
 }
 
 #demo .wx-link[href]:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 #demo .wx-link svg {
@@ -441,7 +432,7 @@ button, input, textarea {
   padding: 0 22px;
   gap: 14px;
   min-height: 50px;
-  background: var(--action);
+  background: var(--accent);
   color: white;
   font: 500 15px/1.2 var(--mono);
   border-radius: 7px;
@@ -475,7 +466,7 @@ button, input, textarea {
 
 #demo .wx-examples button:is(:hover, [aria-pressed=true]),
 #demo .wx-toggle:hover {
-  color: var(--blue);
+  color: var(--accent);
   text-decoration-color: currentColor;
 }
 
@@ -509,7 +500,7 @@ button, input, textarea {
 }
 
 #demo .wx-status svg {
-  color: #138052;
+  color: var(--accent);
   stroke-width: 2.5;
 }
 
@@ -530,7 +521,7 @@ button, input, textarea {
   align-items: center;
   gap: 6px;
   min-height: 26px;
-  color: var(--blue);
+  color: var(--accent);
 }
 
 #demo .wx-result {
@@ -545,7 +536,7 @@ button, input, textarea {
 }
 
 #demo .wx-result:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -559,7 +550,7 @@ button, input, textarea {
 }
 
 #demo button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -614,7 +605,7 @@ button, input, textarea {
 }
 
 #demo pre span {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 @container (max-width:540px) {
@@ -738,7 +729,7 @@ button, input, textarea {
 
 .chart-pill.active {
   border-style: solid;
-  border-color: rgba(0, 111, 230, 0.35);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 500;
@@ -826,7 +817,7 @@ button, input, textarea {
 }
 
 .bar-row:hover .bar-fill:not(.featured-fill) {
-  background: #8ebae0;
+  background: #48745e;
 }
 
 .bar-delta {
@@ -874,7 +865,7 @@ button, input, textarea {
 
 .breakdown-btn[aria-expanded="true"] {
   border-style: solid;
-  border-color: rgba(0, 111, 230, 0.4);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -888,7 +879,7 @@ button, input, textarea {
 
 .bd-card {
   border: 1px dashed var(--line);
-  background: #ffffff;
+  background: var(--sheet);
   padding: 0.9rem 1rem;
 }
 
@@ -943,7 +934,7 @@ button, input, textarea {
 .bd-table td {
   text-align: right;
   padding: 0.36rem 0.35rem;
-  border-bottom: 1px dashed rgba(203, 201, 190, 0.55);
+  border-bottom: 1px dashed color-mix(in srgb, var(--line) 55%, transparent);
   color: var(--ink);
 }
 
@@ -1010,10 +1001,24 @@ button, input, textarea {
   letter-spacing: -0.015em;
 }
 
-.how-intro {
+.how-intro,
+.how-steps {
   margin: 0 0 1.25rem;
   font-size: 13px;
   color: var(--ink);
+}
+
+.how-steps {
+  padding-left: 2em;
+}
+
+.how-steps li + li {
+  margin-top: 0.5rem;
+}
+
+.how-steps li::marker {
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .arch-diagram {
@@ -1043,44 +1048,6 @@ button, input, textarea {
 
 .arch-note {
   color: var(--muted);
-}
-
-.how-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.9rem;
-}
-
-.how-step {
-  border: 1px dashed var(--line);
-  background: var(--paper-raised);
-  padding: 0.95rem 1rem;
-}
-
-.how-num {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent);
-  margin-bottom: 0.35rem;
-  letter-spacing: 0.02em;
-}
-
-.how-step h3 {
-  margin: 0 0 0.45rem;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink-strong);
-}
-
-.how-step p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.how-step code {
-  color: var(--ink-strong);
 }
 
 /* Footer */
@@ -1115,7 +1082,6 @@ button, input, textarea {
     grid-template-columns: 9.5rem 1fr 4.8rem;
     gap: 0.55rem;
   }
-  .how-grid,
   .breakdown-grid {
     grid-template-columns: 1fr;
   }
