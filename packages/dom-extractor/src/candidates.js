@@ -1638,6 +1638,9 @@ export function extractDateCandidates(root, blocks, meta, titleBlockIdx = null, 
       ipPub = false, ipMod = false, textlessTime = false, extraPubCue = false,
       extraUpdCue = false, attrContext = "",
     } = opts;
+    // Quoted email headers date the message, not the enclosing essay.
+    const block = blocks[bIdx];
+    if (block?.tag === "pre" && /^from:/im.test(block.text) && /^date:/im.test(block.text)) return;
     const acc = getAcc(parsed.iso);
     acc.seenVisible = true;
     acc.visibleMentions += 1;

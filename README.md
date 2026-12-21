@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/webxtract"><img src="https://img.shields.io/badge/npm-webxtract-006fe6?style=flat-square&logo=npm" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/@taehnkim/webxtract"><img src="https://img.shields.io/badge/npm-%40taehnkim%2Fwebxtract-006fe6?style=flat-square&logo=npm" alt="npm"></a>
   <img src="https://img.shields.io/badge/gzip-98.8%20KB-178c47?style=flat-square" alt="98.8 KB gzipped">
   <img src="https://img.shields.io/badge/latency-~4.6%20ms-32332f?style=flat-square" alt="~4.6 ms median latency">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-72736b?style=flat-square" alt="MIT License"></a>
@@ -38,10 +38,10 @@
 ### JavaScript / TypeScript
 
 ```sh
-npm install webxtract
+npm install @taehnkim/webxtract
 ```
 
-> Package publication to [npmjs.com/package/webxtract](https://www.npmjs.com/package/webxtract) is coming shortly. Until published, run directly from this repository with `node examples/extract.mjs`.
+> Package publication to [npmjs.com/package/@taehnkim/webxtract](https://www.npmjs.com/package/@taehnkim/webxtract) is coming shortly. Until published, run directly from this repository with `node examples/extract.mjs`.
 
 **Input (`examples/article.html`)**
 
@@ -61,7 +61,7 @@ npm install webxtract
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { extract } from 'webxtract'
+import { extract } from '@taehnkim/webxtract'
 
 const html = await readFile('examples/article.html', 'utf8')
 const article = await extract(html, {
@@ -91,7 +91,7 @@ console.log({
 <summary>Full return shape &amp; batch extraction (<code>extractMany</code>)</summary>
 
 ```js
-import { extractMany } from 'webxtract'
+import { extractMany } from '@taehnkim/webxtract'
 
 const { results } = await extractMany([html1, html2], { url: null })
 // Each item is { status: 'ok', result } or { status: 'error', error: { code, message } }

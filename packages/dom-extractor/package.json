@@ -1,9 +1,14 @@
 {
-  "name": "webxtract",
-  "version": "0.1.0",
+  "name": "@taehnkim/webxtract",
+  "version": "0.0.1",
+  "author": "Tae Kim <https://taekim.dev>",
   "type": "module",
   "license": "MIT",
-  "description": "98 KB gzipped ML extractor for article title, authors, date, and body from raw HTML",
+  "description": "Alpha release. Extract article titles, authors, dates and body text from HTML on CPU.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
   "keywords": [
     "html",
     "article-extractor",
@@ -26,21 +31,30 @@
   "engines": {
     "node": ">=20"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./schema.json": "./schema.json"
+    "./schema.json": "./schema.json",
+    "./batch": {
+      "types": "./dist/batch.d.ts",
+      "import": "./dist/batch.js"
+    }
   },
   "files": [
     "dist",
     "schema.json",
-    "THIRD_PARTY_LICENSES.txt"
+    "THIRD_PARTY_LICENSES.txt",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/extract.test.js"
+    "test": "node --test test/extract.test.js",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

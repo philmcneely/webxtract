@@ -1,7 +1,7 @@
 import { extractWithBundle } from "./engine.js";
 import { limits } from "./compact.js";
 
-export const modelVersion = "webxtract-tiny-v8";
+export const modelVersion = __WEBXTRACT_VERSION__;
 const MAX_INPUT_BYTES = 10 * 1024 * 1024;
 const model = {
   manifest: {

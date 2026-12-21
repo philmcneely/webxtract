@@ -5,6 +5,7 @@
  */
 
 import { Parser } from "htmlparser2";
+import { MONTH_MAP } from "./dates.js";
 
 export const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -627,7 +628,7 @@ export class V2Node {
     return joinSpacedChunks(chunks);
   }
 
-  readableText() {
+  readableText(proseOnly = false) {
     if (this.tag === "pre") {
       return extractPreText(this);
     }
@@ -702,6 +703,11 @@ export class V2Node {
           if (ctag === "br") {
             parts.push("\n");
             prevWasElement = false;
+            continue;
+          }
+          // Embedded panels and code listings are not evidence of surrounding prose.
+          if (proseOnly && (ctag === "pre" || ctag === "table")) {
+            parts.push("\n\n");
             continue;
           }
           if (ctag === "pre") {
@@ -1019,6 +1025,7 @@ export function extractBlocks(root) {
 
   const hasBlockDesc = new Set();
   const layoutTables = new Set();
+  const proseRows = new Set();
 
   for (const start of roots) {
     const post = [];
@@ -1041,9 +1048,22 @@ export function extractBlocks(root) {
         if (BLOCK_TAGS.has(ch.tag) || hasBlockDesc.has(ch.nodeId)) cb = true;
         if (LAYOUT_TABLE_MARKERS.has(ch.tag) || hasLayout.has(ch.nodeId)) cl = true;
       }
-      // Malformed tables can swallow the remaining post. Only descend
-      // into the table when a non-cell layout subtree occurs at its root.
+      // Malformed tables can swallow the remaining post in a non-cell subtree.
       if(cur.tag==="table" && cur.children.some(c=>typeof c!=="string" && (c.tag==="div"||c.tag==="section") && hasBlockDesc.has(c.nodeId)))cl=true
+      // Older sites put an entire essay beside a navigation cell. Keep grids
+      // and header tables atomic, even when they contain long descriptions.
+      if (cur.tag === "table" && !cl) {
+        const rows = directTableRows(cur);
+        if (rows.length === 1 && !cur.find("th") && !cur.find("caption")) {
+          for (const cell of directRowCells(rows[0])) {
+            if (cell.readableText(true).split("\n\n").filter(p => p.length >= 100).length >= 3) {
+              proseRows.add(rows[0]);
+              cl = true;
+              break;
+            }
+          }
+        }
+      }
       if (cb) hasBlockDesc.add(cur.nodeId);
       if (cl) {
         hasLayout.add(cur.nodeId);
@@ -1054,19 +1074,18 @@ export function extractBlocks(root) {
 
   const blocks = [];
 
-  const emitElement = (node) => {
-    const clean = node.readableText();
+  const emitElement = (node, items = [node], tag = node.tag, clean = node.readableText()) => {
     if (!clean) return;
 
     const words = pySplitWS(clean);
     const { bio, inLink } = collectAncestorInfo(node);
-    const { linkCount, linkWordCount } = countLinksInItems([node], inLink, words.length);
-    const ctx = effectiveBlockContext(node, [node]);
+    const { linkCount, linkWordCount } = countLinksInItems(items, inLink, words.length);
+    const ctx = effectiveBlockContext(node, items);
     blocks.push({
       blockId: blocks.length,
       element: node,
-      nodes: [node],
-      tag: node.tag,
+      nodes: items,
+      tag,
       text: clean,
 
       wordCount: words.length,
@@ -1081,7 +1100,7 @@ export function extractBlocks(root) {
     });
   };
 
-  const flushInline = (container, pending) => {
+  const flushInline = (container, pending, prose) => {
     if (pending.length === 0) return;
     const filtered = [];
     for (const item of pending) {
@@ -1098,48 +1117,57 @@ export function extractBlocks(root) {
     const { clean } = formatInlineRun(trimmed);
     if (!clean) return;
     const primary = trimmed.length === 1 && typeof trimmed[0] !== "string" ? trimmed[0] : container;
-    const ctx = effectiveBlockContext(primary, trimmed);
-    const words = pySplitWS(clean);
-    const { bio, inLink } = collectAncestorInfo(primary);
-    const { linkCount, linkWordCount } = countLinksInItems(trimmed, inLink, words.length);
-    blocks.push({
-      blockId: blocks.length,
-      element: primary,
-      nodes: trimmed,
-      tag: "#inline",
-      text: clean,
-
-      wordCount: words.length,
-      charCount: clean.length,
-      linkCount,
-      linkWordCount,
-      context: ctx,
-      bio,
-
-      domDepth: primary.depth,
-      isHidden: ctx.isHidden,
-    });
+    if (prose) {
+      // Skip a standalone month/year dateline without inventing a day.
+      const date = /^(\S+) \d{4}$/.exec(clean);
+      if (date && MONTH_MAP[date[1].toLowerCase()]) return;
+    }
+    emitElement(primary, trimmed, prose ? "p" : "#inline", clean);
   };
 
-  const walk = (node) => {
+  const walk = (node, prose = false) => {
     const tag = node.tag;
+    if (tag === "td" && proseRows.has(node.parent)) {
+      // Ignore link-only navigation cells next to the essay.
+      const words = pySplitWS(node.spacedText()).length;
+      if (words && countLinksInItems([node], false, words).linkWordCount >= words) return;
+      prose = true;
+    }
     if (tag !== "#document" && NON_VISIBLE_TAGS.has(tag)) return;
     if (ATOMIC_STOP_TAGS.has(tag)) { emitElement(node); return; }
-    if (tag === "table" && !layoutTables.has(node.nodeId)) { emitElement(node); return; }
-    if (tag === "p" && !hasBlockDesc.has(node.nodeId)) { emitElement(node); return; }
-    if (BLOCK_TAGS.has(tag) && tag !== "body" && !hasBlockDesc.has(node.nodeId)) { emitElement(node); return; }
+    if (tag === "table" && !layoutTables.has(node.nodeId)) {
+      // Small linked callouts embedded in a prose cell can precede the story.
+      if (prose && node.find("a") && node.find("img") &&
+          directTableRows(node).length === 1 && node.spacedText().length < 100) return;
+      emitElement(node);
+      return;
+    }
+    if (!prose && BLOCK_TAGS.has(tag) && tag !== "body" && !hasBlockDesc.has(node.nodeId)) { emitElement(node); return; }
     const pending = [];
+    let br = false;
     for (const ch of node.children) {
+      // Keep single line breaks and links in place. A pair of breaks
+      // separates paragraphs, including inside legacy font wrappers.
+      if (prose) {
+        if (br && typeof ch === "string" && !ch.trim()) continue;
+        if (ch.tag === "br" && br) {
+          flushInline(node, pending, true);
+          br = false;
+          continue;
+        }
+        br = ch.tag === "br";
+      }
       if (typeof ch === "string") { pending.push(ch); continue; }
       if (NON_VISIBLE_TAGS.has(ch.tag)) continue;
-      if (BLOCK_TAGS.has(ch.tag) || hasBlockDesc.has(ch.nodeId)) {
-        flushInline(node, pending);
-        walk(ch);
+      if (BLOCK_TAGS.has(ch.tag) || hasBlockDesc.has(ch.nodeId) ||
+          (prose && ch.tag === "font" && ch.find("br"))) {
+        flushInline(node, pending, prose);
+        walk(ch, prose);
       } else {
         pending.push(ch);
       }
     }
-    flushInline(node, pending);
+    flushInline(node, pending, prose);
   };
 
   for (const start of roots) walk(start);

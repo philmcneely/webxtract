@@ -1,3 +1,4 @@
+import { spanFeatures } from "./boundary.js";
 import { augment, geometry } from "./geometry.js";
 import {
   buildAuthorPass2Features as pass2,
@@ -17,6 +18,8 @@ export function parseWeights(bytes) {
     ptr += 4;
     return view.getFloat32(ptr - 4, true);
   }
+  // Flatten each forest once. A left child follows its parent in preorder.
+  // Right jumps and feature offsets fit into 16 bits for this checkpoint.
   function model() {
     const bias = f32(),
       count = u16(),
@@ -62,7 +65,6 @@ export function parseWeights(bytes) {
       return out;
     };
   }
-
   const limits = {
     is_article: f32(),
     body_block: f32(),
@@ -75,48 +77,85 @@ export function parseWeights(bytes) {
     body = model(),
     author = model(),
     author2 = model(),
-    presence = model();
+    presence = model(),
+    edge = model(),
+    table = model(),
+    brief = model();
   if (ptr !== bytes.length) throw Error("Invalid tiny checkpoint");
-
-  return {
-    limits,
-    runBodyHybrid(b, x, _, p, n, blocks) {
-      return {
-        blockProbs: body(augment(win(x, n, 69, p, 24), geometry(blocks)), n),
-        isArticleProb: n ? article(p, 1)[0] : 0,
-      };
-    },
-    runRanker(b, g, s, x, _, n) {
-      return title(rel(x, n, 44), n);
-    },
-    runDateHybrid(b, x, _, n) {
-      const a = new Float32Array(n + 1);
-      a.set(date(rel(x, n, 52), n));
-      a[n] = 1 - Math.max(...a);
-      return a;
-    },
-    runAuthorHybrid(b, x, t, c, i, n) {
-      const p = author(rel(x, n, 80), n);
-      const scores = author2(pass2(x, n, 80, i, p), n);
-      const z = new Float32Array(166);
-      if (n) {
-        let top = 0,
-          second = 0;
-        for (let k = 0; k < n; k++) {
-          if (p[k] > p[top]) {
-            second = p[top];
-            top = k;
-          } else if (k !== top) second = Math.max(second, p[k]);
-          for (let j = 0; j < 80; j++)
-            z[80 + j] = k ? Math.max(z[80 + j], x[k * 80 + j]) : x[j];
-          z[164] += +(p[k] >= 0.5);
-          z[165] += p[k] / n;
-        }
-        z.set(x.subarray(top * 80, top * 80 + 80));
-        z.set([p[top], second, p[top] - second, n], 160);
+  function runBodyHybrid(b, x, _, p, n, blocks) {
+    const g = geometry(blocks),
+      features = augment(win(x, n, 69, p, 24), g),
+      base = body(features, n),
+      span = edge(spanFeatures(base, g), n),
+      blockProbs = base.slice();
+    // Estimate length before correction. A word count alone understates
+    // length for languages that do not use spaces between words.
+    let words = 0, chars = 0;
+    for (let i = 0; i < n; i++) {
+      if (base[i] < limits.body_block) continue;
+      words += blocks[i].wordCount;
+      chars += blocks[i].text.length;
+    }
+    const useBrief = words <= 420 && chars <= 2400;
+    const row = new Float32Array(469);
+    for (let i = 0; i < n; i++) {
+      const v = blocks[i], isTable = v.tag === "table";
+      if (isTable ? v.isHidden || v.wordCount < 12 ||
+          v.linkWordCount > v.wordCount * 0.2 || span[i] < 0.65 : !useBrief) continue;
+      row[0] = base[i];
+      row[1] = span[i];
+      row.set(features.subarray(467 * i, 467 * (i + 1)), 2);
+      if (isTable) {
+        const score = table(row, 1)[0];
+        if (score >= 0.85) blockProbs[i] = Math.max(base[i], score);
+      } else {
+        blockProbs[i] = 0.65 * base[i] + 0.35 * brief(row, 1)[0];
+        // The specialist already consumed the span score. Disable its
+        // independent cutoffs when selecting these short-story blocks.
+        span[i] = 0.5;
       }
-      for (let k = 0; k < n; k++) scores[k] = scores[k] * 0.55 + p[k] * 0.45;
-      return { scores, present: presence(z, 1)[0] };
-    },
-  };
+    }
+    return {
+      base,
+      blockProbs,
+      span,
+      isArticleProb: n ? article(p, 1)[0] : 0,
+    };
+  }
+  function runRanker(b, g, s, x, _, n) {
+    return title(rel(x, n, 44), n);
+  }
+  function runDateHybrid(b, x, _, n) {
+    const a = new Float32Array(n + 1);
+    a.set(date(rel(x, n, 52), n));
+    a[n] = 1 - Math.max(...a);
+    return a;
+  }
+
+  function runAuthorHybrid(b, x, t, c, i, n) {
+    const p = author(rel(x, n, 80), n);
+    const scores = author2(pass2(x, n, 80, i, p), n);
+    // The presence model sees the strongest candidate and pooled evidence
+    // across all candidates, including those below the output threshold.
+    const z = new Float32Array(166);
+    if (n) {
+      let top = 0,
+        second = 0;
+      for (let k = 0; k < n; k++) {
+        if (p[k] > p[top]) {
+          second = p[top];
+          top = k;
+        } else if (k !== top) second = Math.max(second, p[k]);
+        for (let j = 0; j < 80; j++)
+          z[80 + j] = k ? Math.max(z[80 + j], x[k * 80 + j]) : x[j];
+        z[164] += +(p[k] >= 0.5);
+        z[165] += p[k] / n;
+      }
+      z.set(x.subarray(top * 80, top * 80 + 80));
+      z.set([p[top], second, p[top] - second, n], 160);
+    }
+    for (let k = 0; k < n; k++) scores[k] = scores[k] * 0.55 + p[k] * 0.45;
+    return { scores, present: presence(z, 1)[0] };
+  }
+  return { limits, runBodyHybrid, runRanker, runDateHybrid, runAuthorHybrid };
 }

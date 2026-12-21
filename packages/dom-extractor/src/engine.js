@@ -1,10 +1,4 @@
-/**
- * Pure-JS V2 Semantic HTML Article & Metadata Extractor.
- *
- * Mirrors `eng_universe/extraction/v2/runtime.py` with zero linkedom, zero PyTorch,
- * and zero scikit-learn dependencies.
- */
-
+import { trimPage } from "./prune.js";
 import {
   attachStage1AuthorFeatures,
   buildPageContext,
@@ -20,7 +14,7 @@ import {
   runDateHybrid,
   runRanker,
 } from "./compact.js";
-import { chooseBlocks } from "./selection.js";
+import { chooseBlocks, bodyTextOf } from "./selection.js";
 import { extractMetadata } from "./metadata.js";
 
 function round4(v) {
@@ -29,22 +23,25 @@ function round4(v) {
     : 0;
 }
 
-/**
- * Run end-to-end V2 semantic extraction on raw HTML using a loaded JS V2 bundle.
- *
- * @param {string} html Raw HTML string
- * @param {object} bundle Loaded bundle from `v2-model.generated.js`
- * @param {{ url?: string | null }} [options]
- */
 export function extractWithBundle(html, bundle, options = {}) {
   const url = options?.url ?? null;
-  const root = parseHtml(html);
+  const root = parseHtml(trimPage(html));
   const blocks = extractBlocks(root);
+  // Estimate prose length for scripts that typically omit word separators.
+  let segmenter;
+  for (const b of blocks) {
+    if (b.text.length < 10 || b.wordCount * 6 > b.text.length ||
+        !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{4}/u.test(b.text)) continue;
+    segmenter ??= new Intl.Segmenter("und", { granularity: "word" });
+    let count = 0;
+    for (const part of segmenter.segment(b.text.slice(0, 8192))) if (part.isWordLike) count++;
+    b.wordCount = Math.max(count, b.wordCount);
+  }
   const meta = extractMetadata(root);
   const pctx = buildPageContext(root, blocks, meta, url);
 
   const bi = extractBodyFeatures(root, blocks, meta, url, pctx);
-  const { blockProbs, isArticleProb } = runBodyHybrid(
+  const { base, blockProbs, isArticleProb, span } = runBodyHybrid(
     bundle,
     bi.blockFeatures,
     bi.blockTextTokens,
@@ -76,7 +73,7 @@ export function extractWithBundle(html, bundle, options = {}) {
     Boolean(rescue) ||
     (blocks.some((b) => b.tag === "h1") &&
       blocks.filter(
-        (v, i) => v.tag === "p" && v.wordCount >= 20 && blockProbs[i] > 0.8,
+        (v, i) => v.tag === "p" && v.wordCount >= 20 && base[i] > 0.8,
       ).length >= 10);
 
   if (!isArticle) {
@@ -114,13 +111,7 @@ export function extractWithBundle(html, bundle, options = {}) {
 
   // Body blocks
   const blockThresh = thresholds.body_block ?? 0.5;
-  const keptIndices = chooseBlocks(
-    blocks,
-    blockProbs,
-    blockThresh,
-    rescue,
-    pctx,
-  );
+  const keptIndices = chooseBlocks(blocks, blockProbs, blockThresh, span);
   if (keptIndices.length === 0 && blockProbs.length > 0) {
     let bestB = 0;
     for (let i = 1; i < blockProbs.length; i += 1) {
@@ -132,7 +123,7 @@ export function extractWithBundle(html, bundle, options = {}) {
   const bodyParts = [];
   let bodyProbSum = 0;
   for (const i of keptIndices) {
-    if (blocks[i].text) bodyParts.push(blocks[i].text);
+    if (blocks[i].text) bodyParts.push(bodyTextOf(blocks[i]));
     bodyProbSum += blockProbs[i];
   }
   let bodyText = bodyParts.join("\n\n").trim() || null;
@@ -289,7 +280,7 @@ export function extractWithBundle(html, bundle, options = {}) {
     ? attachStage1AuthorFeatures(
         ai.features,
         ai.candidates,
-        blockProbs,
+        base,
         title,
         predTitleBlockIdx,
         predDateBlockIndices,

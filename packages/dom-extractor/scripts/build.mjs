@@ -1,3 +1,4 @@
+import { generate } from "./entities.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,6 +10,9 @@ const repoDir = path.resolve(pkgDir, "../..");
 const distDir = path.join(pkgDir, "dist");
 const siteDir = path.join(repoDir, "site");
 const weightsSrc = path.join(pkgDir, "weights", "tiny.bin");
+
+const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+const define = { __WEBXTRACT_VERSION__: JSON.stringify(pkg.name + "-" + pkg.version) };
 
 const nmCandidates = [
   process.env.V2_MODULES,
@@ -36,12 +40,26 @@ const baseAlias = {
 fs.mkdirSync(distDir, { recursive: true });
 fs.mkdirSync(siteDir, { recursive: true });
 
+// Preserve the exact HTML entity lookup table. Its base64 representation
+// compresses poorly with gzip. Decode this static data once at module load.
+const compactEntities = {
+  name: "compact-entities",
+  setup(b) {
+    b.onLoad({ filter: /[/\\]generated[/\\]decode-data-html\.js$/ }, async ({path: file}) => {
+      const { htmlDecodeTree } = await import(pathToFileURL(file));
+      return generate(htmlDecodeTree, b.initialOptions.platform === "browser");
+    });
+  },
+};
+
 // 1. Node ESM bundle (dist/index.js + dist/tiny.bin + dist/index.d.ts)
 const nodeBuilt = await build({
   entryPoints: [path.join(pkgDir, "src/index.js")],
   bundle: true,
+  define,
   mangleProps: MANGLE,
   alias: baseAlias,
+  plugins: [compactEntities],
   platform: "node",
   target: "node20",
   format: "esm",
@@ -53,6 +71,13 @@ const nodeBuilt = await build({
 fs.writeFileSync(path.join(distDir, "index.js"), nodeBuilt.outputFiles[0].contents);
 fs.copyFileSync(path.join(pkgDir, "src/index.d.ts"), path.join(distDir, "index.d.ts"));
 fs.copyFileSync(weightsSrc, path.join(distDir, "tiny.bin"));
+
+await build({
+  entryPoints: [path.join(pkgDir, "src/batch.js")],
+  outfile: path.join(distDir, "batch.js"),
+  platform: "node", target: "node20", format: "esm", minify: true,
+});
+fs.copyFileSync(path.join(pkgDir, "src/batch.d.ts"), path.join(distDir, "batch.d.ts"));
 
 // 2. Browser ESM bundle for /site (site/webxtract.browser.mjs + site/tiny.bin)
 const browserCompactPlugin = {
@@ -66,9 +91,10 @@ const browserCompactPlugin = {
 const browserBuilt = await build({
   entryPoints: [path.join(pkgDir, "src/browser.js")],
   bundle: true,
+  define,
   mangleProps: MANGLE,
   alias: baseAlias,
-  plugins: [browserCompactPlugin],
+  plugins: [browserCompactPlugin, compactEntities],
   platform: "browser",
   target: "es2022",
   format: "esm",
