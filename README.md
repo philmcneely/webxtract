@@ -21,7 +21,7 @@
 ---
 
 <p align="center">
-  <img src="docs/playground.png" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" width="860">
+  <img width="2674" height="1506" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" src="https://github.com/user-attachments/assets/6e877958-6d75-4a09-97a5-369753dc3319" />
 </p>
 
 ## Why Webxtract?
