@@ -12,16 +12,18 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@taehnkim/webxtract"><img src="https://img.shields.io/badge/npm-%40taehnkim%2Fwebxtract-006fe6?style=flat-square&logo=npm" alt="npm"></a>
-  <img src="https://img.shields.io/badge/gzip-98.8%20KB-178c47?style=flat-square" alt="98.8 KB gzipped">
-  <img src="https://img.shields.io/badge/latency-~4.6%20ms-32332f?style=flat-square" alt="~4.6 ms median latency">
+  <a href="https://webxtract.taekim.dev"><img src="https://img.shields.io/badge/demo-webxtract.taekim.dev-006fe6?style=flat-square" alt="Live demo"></a>
+  <a href="https://www.npmjs.com/package/@taehnkim/webxtract"><img src="https://img.shields.io/badge/npm-%40taehnkim%2Fwebxtract-cb3837?style=flat-square&logo=npm" alt="npm"></a>
+  <a href="https://webxtract.taekim.dev/#benchmarks"><img src="https://img.shields.io/badge/benchmarks-accuracy%20%26%20speed-178c47?style=flat-square" alt="Benchmarks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-72736b?style=flat-square" alt="MIT License"></a>
 </p>
 
 ---
 
 <p align="center">
-  <img width="2132" height="1312" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" src="https://github.com/user-attachments/assets/15a95bac-047c-491a-a8db-83a5a1abb607" />
+  <a href="https://webxtract.taekim.dev">
+    <img width="2132" height="1312" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" src="https://github.com/user-attachments/assets/15a95bac-047c-491a-a8db-83a5a1abb607" />
+  </a>
 </p>
 
 ## Why Webxtract?

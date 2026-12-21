@@ -21,10 +21,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/taehnkim/webxtract.git",
-    "directory": "packages/dom-extractor"
+    "url": "git+https://github.com/taehnkim/webxtract.git"
   },
-  "homepage": "https://github.com/taehnkim/webxtract#readme",
+  "homepage": "https://webxtract.taekim.dev",
   "bugs": {
     "url": "https://github.com/taehnkim/webxtract/issues"
   },

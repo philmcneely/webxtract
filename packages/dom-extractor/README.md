@@ -1,5 +1,7 @@
 # @taehnkim/webxtract
 
+[Live Demo](https://webxtract.taekim.dev) · [Benchmarks](https://webxtract.taekim.dev/#benchmarks) · [GitHub](https://github.com/taehnkim/webxtract)
+
 Alpha for Node.js 20+. Extract a title, authors, publication date and body from an HTML string. The parser and trained weights ship together and run locally. No runtime dependencies.
 
 ```sh
