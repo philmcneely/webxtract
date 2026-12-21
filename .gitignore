@@ -1,4 +1,4 @@
-# Keep training inputs, labels and outputs outside the source repository.
+# Keep training inputs, datasets, and local artifacts outside the repository.
 data/
 datasets/
 corpus/
@@ -11,7 +11,6 @@ artifacts/
 checkpoints/
 *.npz
 *.npy
-*.bin
 *.pt
 *.pth
 *.onnx
@@ -24,19 +23,7 @@ checkpoints/
 *.bundle
 *.gz
 *.generated.js
-**/parameters.js
-**/weights.js
-**/tiny.mjs
-**/train/supplement.json
-**/benchmarks/reference.json
-**/fit/
-**/.work/
-**/dist/
-**/node_modules/
-**/playground/Full.js
-**/playground/Tiny.js
-**/playground/*.json
-**/playground/V2-Playground.html
+node_modules/
 .venv/
 __pycache__/
 .pytest_cache/
@@ -44,7 +31,3 @@ __pycache__/
 .DS_Store
 .env
 .env.*
-
-**/train/templates.json
-**/benchmarks/*.json
-**/tiny.*.mjs

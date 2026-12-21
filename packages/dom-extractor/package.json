@@ -1,18 +1,50 @@
 {
   "name": "webxtract",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
-  "description": "Extract article fields from raw HTML",
-  "engines": {"node": ">=20"},
+  "license": "MIT",
+  "description": "98 KB gzipped ML extractor for article title, authors, date, and body from raw HTML",
+  "keywords": [
+    "html",
+    "article-extractor",
+    "readability",
+    "content-extraction",
+    "scraping",
+    "ml",
+    "gbdt",
+    "zero-dependencies"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/taehnkim/webxtract.git",
+    "directory": "packages/dom-extractor"
+  },
+  "homepage": "https://github.com/taehnkim/webxtract#readme",
+  "bugs": {
+    "url": "https://github.com/taehnkim/webxtract/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
-    ".": {"types":"./dist/index.d.ts","import":"./dist/index.js"},
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./schema.json": "./schema.json"
   },
-  "files": ["dist", "schema.json"],
+  "files": [
+    "dist",
+    "schema.json",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/v2-semantic.test.js"
+    "test": "node --test test/extract.test.js"
   },
-  "devDependencies": {"esbuild":"0.25.12","htmlparser2":"10.1.0","entities":"7.0.1"}
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "htmlparser2": "10.1.0",
+    "entities": "7.0.1"
+  }
 }

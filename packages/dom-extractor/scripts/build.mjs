@@ -1,63 +1,100 @@
-import {fileURLToPath} from "node:url";
-import { copyFile, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
-import { build } from "esbuild";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync, brotliCompressSync } from "node:zlib";
 
-const dist = new URL("../dist/", import.meta.url);
-await mkdir(dist, { recursive: true });
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkgDir = path.resolve(here, "..");
+const repoDir = path.resolve(pkgDir, "../..");
+const distDir = path.join(pkgDir, "dist");
+const siteDir = path.join(repoDir, "site");
+const weightsSrc = path.join(pkgDir, "weights", "tiny.bin");
 
-// Remove legacy V1 or Go runtime artifacts so dist stays clean and minimal.
-for (const name of await readdir(dist)) {
-  if (
-    name === "model.weights.bin" ||
-    name === "domprep.wasm" ||
-    name === "wasm_exec.cjs" ||
-    /^domprep-(?:darwin|linux|win32)-[a-z0-9]+$/u.test(name)
-  ) {
-    await unlink(new URL(name, dist));
-  }
+const nmCandidates = [
+  process.env.V2_MODULES,
+  path.join(pkgDir, "node_modules"),
+  path.resolve(repoDir, "../eng-universe/packages/dom-extractor/node_modules"),
+].filter(Boolean);
+const nm = nmCandidates.find((d) => fs.existsSync(path.join(d, "esbuild/lib/main.js")));
+if (!nm) {
+  throw Error("Could not find node_modules with esbuild. Run `npm install` first.");
 }
 
-await build({
-  entryPoints: [fileURLToPath(new URL("../src/index.js", import.meta.url))],
-  outfile: fileURLToPath(new URL("index.js", dist)),
+const { build } = await import(pathToFileURL(path.join(nm, "esbuild/lib/main.js")));
+const entities = fs.existsSync(path.join(nm, "htmlparser2/node_modules/entities"))
+  ? path.join(nm, "htmlparser2/node_modules/entities")
+  : path.join(nm, "entities");
+
+const MANGLE =
+  /^(?:sectionStart|sequenceIndex|currentSequence|startIndex|endIndex|treeIndex|baseState|runConsumed|entityStart|fastForwardTo|bufferOffset|foreignContext|decodeMode|startEntity|isSpecial|attribname|attribvalue|writeIndex|emitCodePoint|onclosetag|ontext|onopentag|onattrib|onselfclosingtag|onprocessinginstruction|oncomment|oncdata|tokenizer|isHidden|isSrOnly|nodeId|blockIdx|rawMatch|inCode|inForm|findAll|ancestry|candidates|ancestors|descendants|iterElements|charCount|linkCount|overallLinkWordRatio|normKey|nameQuality|contextFlags|spacedText|displayRank|formatKind|fullmatch|filteredChunks|entityType|canonicalUrl|pageTitleStripped|ogSiteName|twitterTitle|rawValue|sourceKey|structuredBody|visible(?:In|Is|Mentions)|block(?:Features|InCard|IsProse|NodeIds|TextTokens)|dateBlockIndices|pageFeatures|nameTokens|nearProseEnd|is(?:Ambiguous|ArticleType|EpochMs|FirstHeading|InsideLink|LinkToHome|ModifiedOnly|PressDateline|TextlessTime)|rawExamples|timeTagCount|totalVisibleWords|matchesUrlDate|nodeToBlockIdx|bestHeadingIdx|contextTokens|has[A-NP-Z]|had[A-Z]|in(?:Article|Main|Meta|Header|Footer|Nav|Related|Jsonld|Twitter|Button|Repeated|Avatar|Heading|Head|Address|Comment|Time|Editors|Aside|Body)|seen(?:In|Visible)|jsonld|best(?:Heading|Title|Tag)|before(?:Title|Main)|after(?:Title|Main)|min(?:Abs|Prose|Dist|Rel|Dom)|max(?:Group|Contiguous)|prose(?:Start|End)|chromeClass|extractionClass|meta(?:Authors|InHead|Dates)|blockIndices|wordCount|linkWordCount|visibleSightings|is(?:OrgLike|CategoryOrTagHref|PureSecondaryRoleCard))/;
+
+const baseAlias = {
+  htmlparser2: path.join(nm, "htmlparser2/dist/esm/Parser.js"),
+  entitiesDirect: path.join(entities, "dist/esm/decode.js"),
+};
+
+fs.mkdirSync(distDir, { recursive: true });
+fs.mkdirSync(siteDir, { recursive: true });
+
+// 1. Node ESM bundle (dist/index.js + dist/tiny.bin + dist/index.d.ts)
+const nodeBuilt = await build({
+  entryPoints: [path.join(pkgDir, "src/index.js")],
   bundle: true,
-  minify: true,
+  mangleProps: MANGLE,
+  alias: baseAlias,
   platform: "node",
-  format: "esm",
   target: "node20",
+  format: "esm",
+  charset: "utf8",
+  minify: true,
+  write: false,
   legalComments: "none",
 });
+fs.writeFileSync(path.join(distDir, "index.js"), nodeBuilt.outputFiles[0].contents);
+fs.copyFileSync(path.join(pkgDir, "src/index.d.ts"), path.join(distDir, "index.d.ts"));
+fs.copyFileSync(weightsSrc, path.join(distDir, "tiny.bin"));
 
-await Promise.all([
-  copyFile(
-    new URL("../src/v2-model.weights.bin", import.meta.url),
-    new URL("v2-model.weights.bin", dist)
-  ),
-  copyFile(
-    new URL("../src/index.d.ts", import.meta.url),
-    new URL("index.d.ts", dist)
-  ),
-]);
+// 2. Browser ESM bundle for /site (site/webxtract.browser.mjs + site/tiny.bin)
+const browserCompactPlugin = {
+  name: "browser-compact",
+  setup(b) {
+    b.onResolve({ filter: /^\.\/compact\.js$/ }, () => ({
+      path: path.join(pkgDir, "src/compact-browser.js"),
+    }));
+  },
+};
+const browserBuilt = await build({
+  entryPoints: [path.join(pkgDir, "src/browser.js")],
+  bundle: true,
+  mangleProps: MANGLE,
+  alias: baseAlias,
+  plugins: [browserCompactPlugin],
+  platform: "browser",
+  target: "es2022",
+  format: "esm",
+  charset: "utf8",
+  minify: true,
+  write: false,
+  legalComments: "none",
+});
+fs.writeFileSync(path.join(siteDir, "webxtract.browser.mjs"), browserBuilt.outputFiles[0].contents);
+fs.copyFileSync(weightsSrc, path.join(siteDir, "tiny.bin"));
 
-const bundledPackages = ["htmlparser2", "entities", "domhandler", "domutils", "domelementtype"];
-const notices = [];
-for (const name of bundledPackages) {
-  const base = new URL(`../node_modules/${name}/`, import.meta.url);
-  let metadata;
-  try {
-    metadata = JSON.parse(await readFile(new URL("package.json", base), "utf8"));
-  } catch {
-    continue;
-  }
-  let licenseText = "";
-  for (const filename of ["LICENSE", "LICENSE.txt"]) {
-    try {
-      licenseText = await readFile(new URL(filename, base), "utf8");
-      break;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-  }
-  notices.push(`${name} ${metadata.version} (${metadata.license})\n${licenseText}`);
+function sizes(f) {
+  const b = fs.readFileSync(f);
+  return {
+    raw: b.length,
+    gzip: gzipSync(b, { level: 9 }).length,
+    brotli: brotliCompressSync(b).length,
+  };
 }
-await writeFile(new URL("THIRD_PARTY_LICENSES.txt", dist), notices.join("\n\n-----\n\n") + "\n");
+
+const jsSz = sizes(path.join(distDir, "index.js"));
+const binSz = sizes(path.join(distDir, "tiny.bin"));
+console.log(
+  `Node bundle: raw=${jsSz.raw + binSz.raw} B | gzip=${jsSz.gzip + binSz.gzip} B | brotli=${jsSz.brotli + binSz.brotli} B`,
+);
+const brSz = sizes(path.join(siteDir, "webxtract.browser.mjs"));
+console.log(
+  `Browser bundle: raw=${brSz.raw + binSz.raw} B | gzip=${brSz.gzip + binSz.gzip} B | brotli=${brSz.brotli + binSz.brotli} B`,
+);

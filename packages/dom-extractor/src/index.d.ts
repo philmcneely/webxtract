@@ -1,48 +1,17 @@
-export type Include = "html" | "source" | "debug";
-
 export interface ExtractOptions {
-  include?: readonly Include[];
   url?: string | null;
-}
-
-export interface ExtractedField {
-  /** Extracted semantic plain text, or null if absent / non-article. */
-  text: string | null;
-  /** Model probability score in [0, 1], rounded to four decimal places. */
-  confidence: number;
-}
-
-export interface ExtractedDateField extends ExtractedField {
-  /** Canonical publication date in YYYY-MM-DD form, or null if absent. */
-  iso: string | null;
-}
-
-export interface ExtractedBylineField extends ExtractedField {
-  /** Individual cleaned author names (empty array if no authors). */
-  authors: string[];
-}
-
-export interface ExtractedFields {
-  title: ExtractedField;
-  body: ExtractedField;
-  date: ExtractedDateField;
-  byline: ExtractedBylineField;
 }
 
 export interface ExtractionResult {
   modelVersion: string;
   isArticle: boolean;
   isArticleConfidence: number;
-  fields: ExtractedFields;
-  debug?: {
-    bodyBlockIds: number[];
-    authorConfidences: number[];
-  };
   title: string | null;
   titleConfidence: number;
   authors: string[];
   authorConfidences: number[];
   bylineConfidence: number;
+  authorPresence: number | null;
   publishedAt: string | null;
   publishedAtRaw: string | null;
   publishedAtConfidence: number;

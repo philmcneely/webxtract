@@ -1,12 +1,18 @@
 [project]
 name = "webxtract"
-version = "0.0.0"
-description = "Python reference implementation and training tools for Webxtract"
+version = "0.1.0"
+description = "Fast, lightweight ML extractor for article title, authors, date, and body from raw HTML"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = ["numpy>=1.26", "beautifulsoup4>=4.12", "lxml>=5"]
 
+[project.urls]
+Homepage = "https://github.com/taehnkim/webxtract"
+Repository = "https://github.com/taehnkim/webxtract"
+Issues = "https://github.com/taehnkim/webxtract/issues"
+
 [project.optional-dependencies]
-train = ["torch>=2.3", "scikit-learn>=1.6"]
 test = ["pytest>=8"]
 
 [tool.uv]
