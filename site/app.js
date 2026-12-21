@@ -98,15 +98,53 @@ const SAMPLES = [
   },
 ];
 
-const BENCHMARKS = [
-  { name: "webxtract (Tiny v8)", val: 51.8, featured: true },
-  { name: "Tiny v7", val: 47.6 },
-  { name: "V2 Large", val: 37.8 },
-  { name: "Trafilatura", val: 29.2 },
-  { name: "Mozilla Readability", val: 28.4 },
-  { name: "Newspaper4k", val: 24.6 },
-  { name: "Extractus", val: 13.8 },
+const ACCURACY_METRICS = [
+  { key: "all4", label: "All four", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
+  { key: "title", label: "Title", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
+  { key: "author", label: "Author", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
+  { key: "date", label: "Date", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
+  { key: "body", label: "Body", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
 ];
+
+const ACCURACY_ROWS = [
+  { name: "webxtract (Tiny v8)", featured: true, all4: 51.8, title: 89.8, author: 76.2, date: 81.2, body: 88.6 },
+  { name: "Tiny v7", all4: 47.6, title: 89.6, author: 73.2, date: 81.2, body: 84.4 },
+  { name: "V2 Large", all4: 37.8, title: 88.0, author: 56.8, date: 78.8, body: 83.6 },
+  { name: "Trafilatura", all4: 29.2, title: 71.0, author: 64.2, date: 74.6, body: 84.4 },
+  { name: "Mozilla Readability", all4: 28.4, title: 71.2, author: 62.0, date: 63.4, body: 83.8 },
+  { name: "Newspaper4k", all4: 24.6, title: 78.2, author: 52.4, date: 70.2, body: 79.8 },
+  { name: "Extractus", all4: 13.8, title: 64.8, author: 39.0, date: 61.4, body: 80.0 },
+];
+
+const SPEED_METRICS = [
+  { key: "med", label: "Median / page", max: 30, ticks: ["0ms", "7.5ms", "15ms", "22.5ms", "30ms"], fmt: (v) => `${v.toFixed(2)}ms` },
+  { key: "total", label: "Total (62 pages)", max: 2400, ticks: ["0ms", "600ms", "1.2s", "1.8s", "2.4s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
+];
+
+const SPEED_ROWS = [
+  { name: "webxtract (Tiny v8)", featured: true, med: 4.97, total: 355 },
+  { name: "Readability + linkedom", med: 5.75, total: 400 },
+  { name: "Extractus", med: 15.41, total: 1408 },
+  { name: "Readability + jsdom", med: 20.51, total: 1620 },
+  { name: "V2 Large", med: 25.67, total: 2120 },
+];
+
+const SIZE_METRICS = [
+  { key: "kb", label: "Installed size", max: 13500, ticks: ["0KB", "3.4MB", "6.8MB", "10.1MB", "13.5MB"], fmt: (v) => (v >= 1024 ? `${(v / 1024).toFixed(2)}MB` : `${v}KB`) },
+  { key: "pkgs", label: "Packages", max: 44, ticks: ["0", "11", "22", "33", "44"], fmt: (v) => `${v} ${v === 1 ? "pkg" : "pkgs"}` },
+];
+
+const SIZE_ROWS = [
+  { name: "webxtract (98.8KB gz)", featured: true, kb: 210, pkgs: 1 },
+  { name: "Readability + linkedom", kb: 2698, pkgs: 15 },
+  { name: "Extractus", kb: 2865, pkgs: 16 },
+  { name: "V2 Large", kb: 3233, pkgs: 1 },
+  { name: "Readability + jsdom", kb: 12874, pkgs: 40 },
+];
+
+let accKey = "all4";
+let speedKey = "med";
+let sizeKey = "kb";
 
 let current = {
   label: SAMPLES[0].label,
@@ -138,16 +176,111 @@ function wordCount(s) {
   return (s || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
+function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, higherIsBetter, fmtVal, fmtDelta }) {
+  const m = metrics.find((x) => x.key === activeKey) || metrics[0];
+  $(pillsId).innerHTML = metrics
+    .map(
+      (x) =>
+        `<button class="chart-pill ${x.key === activeKey ? "active" : ""}" data-chart-key="${x.key}" role="tab" aria-selected="${x.key === activeKey}">${esc(x.label)}</button>`,
+    )
+    .join("");
+
+  const featured = rows.find((r) => r.featured);
+  const base = featured[activeKey];
+  const sorted = [...rows].sort((a, b) =>
+    higherIsBetter ? b[activeKey] - a[activeKey] : a[activeKey] - b[activeKey],
+  );
+
+  const axisHtml = `
+    <div class="chart-axis">
+      <span></span>
+      <div class="axis-ticks">${m.ticks.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+      <span></span>
+    </div>`;
+
+  const rowsHtml = sorted
+    .map((r) => {
+      const val = r[activeKey];
+      const pctW = Math.min(100, Math.max(0.6, (val / m.max) * 100));
+      const delta = fmtDelta(r, val, base);
+      const showInside = pctW > 76;
+      return `
+        <div class="bar-row ${r.featured ? "featured" : ""}">
+          <span class="bar-label" title="${esc(r.name)}">${esc(r.name)}</span>
+          <div class="bar-track">
+            <div class="bar-fill ${r.featured ? "featured-fill" : ""}" style="width:${pctW.toFixed(2)}%"></div>
+            ${delta ? `<span class="bar-delta" style="left:${showInside ? "8px" : pctW.toFixed(2) + "%"};${showInside ? "color:#fff;padding-left:0;" : ""}">${esc(delta)}</span>` : ""}
+          </div>
+          <span class="bar-val">${esc(fmtVal(val, m))}</span>
+        </div>`;
+    })
+    .join("");
+
+  $(gridId).innerHTML = axisHtml + rowsHtml;
+  $(pillsId).onclick = (e) => {
+    const btn = e.target.closest("[data-chart-key]");
+    if (!btn) return;
+    onSelect(btn.dataset.chartKey);
+  };
+}
+
 function renderBenchmarks() {
-  const max = 60;
-  $("bench-bars").innerHTML = BENCHMARKS.map(
-    (b) => `
-    <div class="bar-row ${b.featured ? "featured" : ""}">
-      <span class="bar-label">${esc(b.name)}</span>
-      <div class="bar-track"><div class="bar-fill" style="width:${(b.val / max) * 100}%"></div></div>
-      <span class="bar-val">${b.val.toFixed(1)}%</span>
-    </div>`,
-  ).join("");
+  renderGpuChart({
+    gridId: "acc-grid",
+    pillsId: "acc-pills",
+    metrics: ACCURACY_METRICS,
+    activeKey: accKey,
+    onSelect: (k) => {
+      accKey = k;
+      renderBenchmarks();
+    },
+    rows: ACCURACY_ROWS,
+    higherIsBetter: true,
+    fmtVal: (v) => `${v.toFixed(1)}%`,
+    fmtDelta: (r, v, base) => {
+      if (r.featured) return "best";
+      const diff = base - v;
+      return diff > 0 ? `−${diff.toFixed(1)} pts` : diff === 0 ? "tied" : `+${(-diff).toFixed(1)} pts`;
+    },
+  });
+
+  renderGpuChart({
+    gridId: "speed-grid",
+    pillsId: "speed-pills",
+    metrics: SPEED_METRICS,
+    activeKey: speedKey,
+    onSelect: (k) => {
+      speedKey = k;
+      renderBenchmarks();
+    },
+    rows: SPEED_ROWS,
+    higherIsBetter: false,
+    fmtVal: (v, m) => m.fmt(v),
+    fmtDelta: (r, v, base) => {
+      if (r.featured) return "fastest";
+      const ratio = v / base;
+      return `${ratio.toFixed(1)}× slower`;
+    },
+  });
+
+  renderGpuChart({
+    gridId: "size-grid",
+    pillsId: "size-pills",
+    metrics: SIZE_METRICS,
+    activeKey: sizeKey,
+    onSelect: (k) => {
+      sizeKey = k;
+      renderBenchmarks();
+    },
+    rows: SIZE_ROWS,
+    higherIsBetter: false,
+    fmtVal: (v, m) => m.fmt(v),
+    fmtDelta: (r, v, base) => {
+      if (r.featured) return "zero deps";
+      const ratio = v / base;
+      return sizeKey === "kb" ? `${ratio.toFixed(1)}× larger` : `${v}× packages`;
+    },
+  });
 }
 
 function renderSamplePills(selectedId) {

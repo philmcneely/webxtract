@@ -171,74 +171,52 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       </div>
     </section>
 
-    <!-- Benchmarks -->
+    <!-- Benchmarks (Accuracy, Speed, Size — interactive gpu-lexer style) -->
     <section class="benchmarks" id="benchmarks">
-      <div class="section-head">
-        <h2>Blind benchmark · 500 held-out domains</h2>
-        <span class="muted">WCXB (346) + AndyTheFactory (154) · higher is better</span>
-      </div>
-
-      <figure class="bar-chart">
-        <figcaption class="chart-title">All four fields correct on the same page (title + authors + date + body)</figcaption>
-        <div class="bars" id="bench-bars"></div>
+      <!-- 1. ACCURACY -->
+      <figure class="gpu-chart" id="chart-accuracy">
+        <div class="chart-head">
+          <div class="chart-title-wrap">
+            <h2>Blind accuracy · 500 sites</h2>
+            <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
+          </div>
+          <span class="chart-hint">higher is better</span>
+        </div>
+        <div class="chart-grid" id="acc-grid"></div>
+        <figcaption class="chart-note">
+          500 articles from 500 unseen domains with zero site or HTML overlap (WCXB 346 + AndyTheFactory 154). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD). Hover any row to compare against webxtract.
+        </figcaption>
       </figure>
 
-      <div class="table-wrap">
-        <table class="bench-table">
-          <thead>
-            <tr>
-              <th>extractor</th>
-              <th>title</th>
-              <th>author</th>
-              <th>date</th>
-              <th>body</th>
-              <th>all four</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr class="row-featured">
-              <td>webxtract (Tiny v8)</td>
-              <td>89.8%</td>
-              <td>76.2%</td>
-              <td>81.2%</td>
-              <td>88.6%</td>
-              <td>51.8%</td>
-            </tr>
-            <tr>
-              <td>Trafilatura</td>
-              <td>71.0%</td>
-              <td>64.2%</td>
-              <td>74.6%</td>
-              <td>84.4%</td>
-              <td>29.2%</td>
-            </tr>
-            <tr>
-              <td>Mozilla Readability</td>
-              <td>71.2%</td>
-              <td>62.0%</td>
-              <td>63.4%</td>
-              <td>83.8%</td>
-              <td>28.4%</td>
-            </tr>
-            <tr>
-              <td>Newspaper4k</td>
-              <td>78.2%</td>
-              <td>52.4%</td>
-              <td>70.2%</td>
-              <td>79.8%</td>
-              <td>24.6%</td>
-            </tr>
-            <tr>
-              <td>Extractus</td>
-              <td>64.8%</td>
-              <td>39.0%</td>
-              <td>61.4%</td>
-              <td>80.0%</td>
-              <td>13.8%</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- 2. SPEED -->
+      <figure class="gpu-chart" id="chart-speed">
+        <div class="chart-head">
+          <div class="chart-title-wrap">
+            <h2>Extract 62 blind web articles</h2>
+            <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
+          </div>
+          <span class="chart-hint">warmed Node time · lower is better</span>
+        </div>
+        <div class="chart-grid" id="speed-grid"></div>
+        <figcaption class="chart-note">
+          Timed on the same 62 freshly scraped articles across 13 non-engineering verticals (Node.js 26, Apple Silicon, 3 warm-up runs). Network fetches and browser rendering are excluded. webxtract uses a single-pass streaming HTML parser with no DOM tree construction.
+        </figcaption>
+      </figure>
+
+      <!-- 3. SIZE -->
+      <figure class="gpu-chart" id="chart-size">
+        <div class="chart-head">
+          <div class="chart-title-wrap">
+            <h2>Installed runtime footprint</h2>
+            <div class="chart-pills" id="size-pills" role="tablist" aria-label="Size metric"></div>
+          </div>
+          <span class="chart-hint">runtime + transitive dependencies · lower is better</span>
+        </div>
+        <div class="chart-grid" id="size-grid"></div>
+        <figcaption class="chart-note">
+          Total installed size on disk across runtime and all transitive npm dependencies. webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies.
+        </figcaption>
+      </figure>
     </section>
 
     <!-- Footer -->
