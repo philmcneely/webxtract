@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>webxtract — 98KB HTML article extractor</title>
-  <meta name="description" content="98 KB gzipped ML extractor for article title, authors, publication date, and body from raw HTML in ~4.7 ms. Zero dependencies, no jsdom, no LLM." />
+  <meta name="description" content="98 KB HTML article extractor. Extracts title, authors, publication date, and article body from HTML in ~4.7 ms using a streaming tokenizer and quantized tree models." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -26,6 +26,7 @@
       <nav class="topnav" aria-label="Links">
         <a href="#demo">live demo</a>
         <a href="#benchmarks">benchmarks</a>
+        <a href="#how-it-works">how it works</a>
         <a href="https://www.npmjs.com/package/webxtract" target="_blank" rel="noreferrer">npm ↗</a>
         <a href="https://github.com/taehnkim/webxtract" target="_blank" rel="noreferrer">github ↗</a>
       </nav>
@@ -34,8 +35,10 @@
     <!-- Hero -->
     <section class="hero">
       <h1>98KB HTML article extractor</h1>
+      <p class="hero-byline">by <a href="https://taekim.dev" target="_blank" rel="noreferrer">Tae Kim</a></p>
       <p class="subtitle">
-        Extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> in ~4.7&nbsp;ms. Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
+        Extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in ~4.7&nbsp;ms using a streaming tokenizer and 7 quantized tree models.<br />
+        Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
       </p>
 
       <!-- Install snippet -->
@@ -109,7 +112,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <!-- Workbench top bar -->
         <div class="wb-header">
           <span class="accent">[ live demo ]</span>
-          <div class="wb-timing-badge tabular" id="wb-timing-top" title="Client-side extraction time">—</div>
+          <div class="wb-timing-badge tabular" id="wb-timing-top" title="Local model extraction time (excludes network fetch)">—</div>
         </div>
 
         <!-- Sample / URL Auto-Fetch / Paste / Upload controls -->
@@ -155,16 +158,10 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
                 <button class="view-tab" data-view="json" role="tab" aria-selected="false">json</button>
                 <button class="view-tab" data-view="html" role="tab" aria-selected="false">raw html</button>
               </div>
-              <button class="btn-ghost" id="copy-output">copy</button>
+              <button class="btn-ghost" id="toggle-discarded" aria-pressed="false">show discarded</button>
             </div>
             <div class="doc-canvas" id="doc-canvas" tabindex="0"></div>
           </div>
-        </div>
-
-        <!-- Bottom statusbar -->
-        <div class="wb-footer">
-          <span class="muted" id="wb-source-url">eng-blog.html</span>
-          <span class="wb-footer-ms tabular" id="wb-timing">—</span>
         </div>
       </div>
     </section>
@@ -175,7 +172,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Blind accuracy</h2>
+            <h2>Accuracy on unseen websites</h2>
             <div class="chart-pills" id="acc-dataset-pills" role="tablist" aria-label="Benchmark dataset"></div>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
           </div>
@@ -189,14 +186,14 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-speed">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Extract 62 blind web articles</h2>
+            <h2>Speed on 62 web articles</h2>
             <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
           </div>
           <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Timed on the same 62 freshly scraped articles across 13 non-engineering verticals (Node.js 26, Apple Silicon, 3 warm-up runs). JEV (jev-latest) includes HTML prep plus cloud API round trip (777k total tokens across 62 pages).
+          Timed on the same 62 real articles across 13 topics (Node.js 26, Apple Silicon, warmed up). JEV (jev-latest) includes HTML prep plus its cloud API round trip (777k tokens across 62 pages).
         </figcaption>
       </figure>
 
@@ -216,13 +213,45 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       </figure>
     </section>
 
+    <!-- How it works -->
+    <section class="how-section" id="how-it-works">
+      <div class="how-head">
+        <h2>How it works</h2>
+        <span class="muted">~4.7 ms end-to-end · 0.67 ms in trees</span>
+      </div>
+      <p class="how-intro">
+        Extracting an article doesn't require understanding quantum physics or running a browser engine. It's a structural pattern-recognition problem: separating headlines, bylines, dates, and main prose from navigation, sidebars, and cookie banners.
+      </p>
+      <div class="how-grid">
+        <div class="how-step">
+          <div class="how-num">01 / tokenize</div>
+          <h3>Streaming HTML pass</h3>
+          <p>
+            A single streaming pass (<code>htmlparser2</code>) turns raw HTML into atomic text blocks plus structured metadata (JSON-LD, OpenGraph, <code>&lt;time&gt;</code>, landmarks) — without allocating a full browser DOM.
+          </p>
+        </div>
+        <div class="how-step">
+          <div class="how-num">02 / featurize</div>
+          <h3>Structural &amp; layout signals</h3>
+          <p>
+            Each block and candidate gets dense numerical features: DOM depth, link density, prose concentration, neighbor windows, distance to <code>&lt;h1&gt;</code>, metadata agreement, and name-shape cues.
+          </p>
+        </div>
+        <div class="how-step">
+          <div class="how-num">03 / score (29.5 KB)</div>
+          <h3>7 quantized tree forests</h3>
+          <p>
+            Seven tiny gradient-boosted forests packed into <code>tiny.bin</code> score page type, title, publish date, body blocks, two-pass competing authors, and a page-level presence gate to return <code>[]</code> on uncredited posts.
+          </p>
+        </div>
+      </div>
+    </section>
+
     <!-- Footer -->
     <footer class="site-footer">
-      <span>MIT License</span>
-      <div class="footer-links">
-        <a href="https://github.com/taehnkim/webxtract" target="_blank" rel="noreferrer">github</a>
-        <a href="https://www.npmjs.com/package/webxtract" target="_blank" rel="noreferrer">npm</a>
-      </div>
+      <p>
+        Built by <a href="https://taekim.dev" target="_blank" rel="noreferrer">Tae Kim</a> · MIT License · <a href="https://github.com/taehnkim/webxtract" target="_blank" rel="noreferrer">github</a> · <a href="https://www.npmjs.com/package/webxtract" target="_blank" rel="noreferrer">npm</a>
+      </p>
     </footer>
   </div>
 

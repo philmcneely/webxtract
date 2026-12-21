@@ -101,8 +101,8 @@ const SAMPLES = [
 const ACCURACY_DATASETS = [
   {
     key: "blind62",
-    label: "62 blind sites (incl. JEV)",
-    note: "62 human-audited articles across 13 non-engineering verticals (0 host overlap). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD). JEV uses jev-latest via TypeSafe API.",
+    label: "62 unseen sites (incl. JEV)",
+    note: "Tested on 62 articles from websites the model has never seen during training (13 topics: news, finance, food, travel, essays, etc.). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.",
     rows: [
       { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
       { name: "Mozilla Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
@@ -112,8 +112,8 @@ const ACCURACY_DATASETS = [
   },
   {
     key: "blind500",
-    label: "500 held-out sites",
-    note: "500 articles from 500 unseen domains with zero site or HTML overlap (WCXB 346 + AndyTheFactory 154). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD).",
+    label: "500 unseen sites",
+    note: "Tested on 500 articles from 500 websites the model has never seen during training (from the WCXB and AndyTheFactory public benchmarks). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.",
     rows: [
       { name: "webxtract", featured: true, all4: 51.8, title: 89.8, author: 76.2, date: 81.2, body: 88.6 },
       { name: "Trafilatura", all4: 29.2, title: 71.0, author: 64.2, date: 74.6, body: 84.4 },
@@ -170,6 +170,7 @@ let current = {
   ms: 0,
 };
 let activeView = "highlighted";
+let showDiscarded = false;
 let activeField = null;
 let fieldCursor = {};
 
@@ -424,6 +425,11 @@ function renderCanvas() {
     btn.setAttribute("aria-selected", String(on));
   }
 
+  const toggleBtn = $("toggle-discarded");
+  toggleBtn.hidden = activeView !== "highlighted";
+  toggleBtn.textContent = showDiscarded ? "hide discarded" : "show discarded";
+  toggleBtn.setAttribute("aria-pressed", String(showDiscarded));
+
   if (activeView === "json") {
     const { trace: _, ...cleanJson } = r;
     canvas.innerHTML = `<pre class="raw-pre">${highlightJson(cleanJson)}</pre>`;
@@ -459,8 +465,9 @@ function renderCanvas() {
     return;
   }
 
-  // Default: Highlighted document boxes
-  const blocks = r.trace?.blocks || [];
+  // Default: Highlighted document boxes (discarded hidden unless toggled on)
+  const allBlocks = r.trace?.blocks || [];
+  const blocks = showDiscarded ? allBlocks : allBlocks.filter((b) => b.fields.length > 0);
   canvas.innerHTML = `<div class="doc-blocks">${blocks
     .map((b) => {
       const kept = b.fields.length > 0;
@@ -507,16 +514,14 @@ async function runExtraction(html, url, label, sampleId = null) {
   setNotice("");
   renderSamplePills(sampleId);
   try {
+    await init("./tiny.bin");
     const t0 = performance.now();
     const res = await extract(html, { url: url || null, trace: true });
     const ms = performance.now() - t0;
     current = { label, url: url || "", html, result: res, ms };
     activeField = null;
     fieldCursor = {};
-    const msText = `${ms.toFixed(2)} ms`;
-    $("wb-timing-top").textContent = msText;
-    $("wb-timing").textContent = msText;
-    $("wb-source-url").textContent = url ? `${label} · ${url}` : label;
+    $("wb-timing-top").textContent = `${ms.toFixed(2)} ms`;
     renderMetadata();
     renderCanvas();
   } catch (err) {
@@ -630,19 +635,10 @@ $("view-tabs").addEventListener("click", (e) => {
   renderCanvas();
 });
 
-// Copy output
-$("copy-output").addEventListener("click", async () => {
-  if (!current.result) return;
-  const { trace: _, ...cleanJson } = current.result;
-  const text =
-    activeView === "html"
-      ? current.html
-      : activeView === "clean"
-        ? [current.result.title, current.result.authors?.join(", "), current.result.publishedAt, current.result.bodyText].filter(Boolean).join("\n\n")
-        : JSON.stringify(cleanJson, null, 2);
-  await navigator.clipboard.writeText(text).catch(() => {});
-  $("copy-output").textContent = "copied";
-  setTimeout(() => ($("copy-output").textContent = "copy"), 1200);
+// Toggle discarded blocks in highlighted view
+$("toggle-discarded").addEventListener("click", () => {
+  showDiscarded = !showDiscarded;
+  renderCanvas();
 });
 
 // Paste drawer
@@ -701,10 +697,13 @@ wb.addEventListener("drop", (e) => {
   handleFile(e.dataTransfer?.files?.[0]);
 });
 
-// Boot
+// Boot (warm up JIT once so initial timing reflects steady-state extraction, excluding network)
 renderBenchmarks();
 init("./tiny.bin")
-  .then(() => runExtraction(SAMPLES[0].html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id))
+  .then(async () => {
+    await extract(SAMPLES[0].html, { url: SAMPLES[0].url, trace: true });
+    await runExtraction(SAMPLES[0].html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id);
+  })
   .catch((err) => {
     setNotice("Failed to load model: " + err.message, true);
   });
