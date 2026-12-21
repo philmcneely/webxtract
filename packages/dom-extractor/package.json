@@ -1,6 +1,6 @@
 {
   "name": "@taehnkim/webxtract",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "author": "Tae Kim <https://taekim.dev>",
   "type": "module",
   "license": "MIT",
@@ -56,8 +56,8 @@
     "prepublishOnly": "npm run build && npm test"
   },
   "devDependencies": {
+    "entities": "7.0.1",
     "esbuild": "0.25.12",
-    "htmlparser2": "10.1.0",
-    "entities": "7.0.1"
+    "htmlparser2": "10.1.0"
   }
 }
