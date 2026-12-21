@@ -120,18 +120,22 @@ button, input, textarea {
   color: var(--accent);
 }
 
-.hero-byline {
-  margin: 0 0 1.15rem;
+.hero-links {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  margin: 0 0 1.25rem;
   font-size: 13px;
   color: var(--muted);
 }
 
-.hero-byline a {
+.hero-links a {
   color: var(--ink);
   border-bottom: 1px dashed var(--line-bright);
+  padding-bottom: 1px;
 }
 
-.hero-byline a:hover {
+.hero-links a:hover {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
@@ -165,13 +169,14 @@ button, input, textarea {
 
 /* Install snippet */
 .install-box {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 1.25rem;
   border: 1px dashed var(--line);
   background: var(--paper-raised);
-  padding: 0.45rem 0.85rem;
+  padding: 0.5rem 0.9rem;
   font-size: 13px;
   color: var(--ink-strong);
   margin-bottom: 1.1rem;

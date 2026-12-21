@@ -335,7 +335,7 @@ function renderBreakdown() {
         <table class="bd-table">
           <thead>
             <tr>
-              <th>extractor</th>
+              <th></th>
               <th>all four</th>
               <th>title</th>
               <th>author</th>
@@ -509,10 +509,6 @@ function renderCanvas() {
   }
 
   if (activeView === "clean") {
-    if (current.jsRequired) {
-      canvas.innerHTML = `<div class="js-error-card"><div class="js-error-title">JavaScript required</div><p>${esc(current.jsRequired.short)}</p><p>${esc(current.jsRequired.detail)}</p></div>`;
-      return;
-    }
     if (!r.isArticle) {
       canvas.innerHTML = `<p class="muted">Non-article page — no article text extracted.</p>`;
       return;
@@ -538,10 +534,6 @@ function renderCanvas() {
   }
 
   // Default: Highlighted document boxes (discarded hidden unless toggled on)
-  if (current.jsRequired && !showDiscarded) {
-    canvas.innerHTML = `<div class="js-error-card"><div class="js-error-title">JavaScript required</div><p>${esc(current.jsRequired.short)}</p><p>${esc(current.jsRequired.detail)}</p></div>`;
-    return;
-  }
   const allBlocks = r.trace?.blocks || [];
   const blocks = showDiscarded ? allBlocks : allBlocks.filter((b) => b.fields.length > 0);
   canvas.innerHTML = `<div class="doc-blocks">${blocks
