@@ -1,20 +1,13 @@
-# Webxtract
+# webxtract
 
-A 99 KB machine learning library for extracting articles from HTML.
+A 99 KB machine learning library that extracts title, authors, publication date, and clean article body directly from raw HTML.
 
 [Live demo](https://webxtract.taekim.dev) · [Benchmarks](https://webxtract.taekim.dev/#benchmarks) · [How it works](https://webxtract.taekim.dev/#how-it-works) · [GitHub](https://github.com/taehnkim/webxtract)
 
-I originally built Webxtract for an engineering blog search engine that needed to parse thousands of articles across hundreds of different websites.
-
-I wanted something small, fast, and accurate enough to run locally without maintaining extraction rules for every website.
-
-The result is a tiny machine learning model that extracts titles, authors, publication dates, and article bodies directly from raw HTML.
-
-- Under 99 KB gzipped, including the HTML parser and trained weights.
-- ~4.7 ms median extraction time in benchmarks.
-- Zero runtime dependencies.
-- No LLM, API keys, or external services.
-- Runs entirely on CPU.
+- **Under 99 KB gzipped** — includes the streaming HTML parser and quantized model weights (`33.9 KB` uncompressed).
+- **~4.7 ms median latency** — runs locally on CPU with no `jsdom`, no LLM, and no external API calls.
+- **Zero runtime dependencies** — works across arbitrary websites without CSS selectors or per-site rules.
+- **Honest missing fields** — returns `authors: []` on uncredited articles and `publishedAt: null` when no publication date is present.
 
 ## Installation
 
@@ -34,7 +27,7 @@ const article = await extract(html, { url })
 console.log(article)
 ```
 
-Example output, abbreviated:
+Example output (abbreviated):
 
 ```json
 {
@@ -46,9 +39,9 @@ Example output, abbreviated:
 }
 ```
 
-## What does it actually do?
+## What it does
 
-Imagine you're crawling a website and receive the following HTML.
+Given raw HTML containing navigation, headers, article prose, and footers:
 
 ```html
 <nav>Home · Docs · Careers</nav>
@@ -63,7 +56,7 @@ Imagine you're crawling a website and receive the following HTML.
 <footer>Share on LinkedIn</footer>
 ```
 
-Webxtract identifies the article, removes the surrounding boilerplate, and returns structured data.
+`webxtract` strips surrounding boilerplate and returns structured fields:
 
 ```json
 {
@@ -75,17 +68,7 @@ Webxtract identifies the article, removes the surrounding boilerplate, and retur
 }
 ```
 
-No CSS selectors or site-specific configuration required.
-
-## Use cases
-
-- Building search engines and web crawlers.
-- Cleaning HTML before generating embeddings.
-- Preparing documents for RAG pipelines.
-- Building RSS readers and article summarizers.
-- Extracting structured metadata for ETL pipelines.
-
-## Extracting multiple articles
+## Batch extraction
 
 ```js
 import { extractMany } from 'webxtract'
@@ -99,26 +82,32 @@ for (const item of batch.results) {
 }
 ```
 
+For multi-core parallel extraction in Node.js, import `extractMany` from `webxtract/batch`.
+
+## Use cases
+
+- Search engines and web crawlers
+- Cleaning HTML before generating embeddings or RAG chunks
+- RSS readers and article summarizers
+- Structured metadata extraction in ETL pipelines
+
 ## How it works
 
-I trained Webxtract on 1,384 real HTML pages across 599 domains, including 777 engineering articles with reviewed annotations.
+Trained on 1,384 real HTML pages across 599 domains, including 777 reviewed engineering articles:
 
-1. A streaming HTML tokenizer splits each page into small blocks of text.
-2. Webxtract measures each block's position, length, HTML tags, and surrounding structure.
-3. Tiny, quantized decision tree models predict which blocks contain the title, authors, publication date, and article body.
-4. Selected blocks are assembled into a structured article.
+1. A streaming HTML tokenizer splits the page into text blocks without building a browser DOM.
+2. Each block and candidate is scored on position, length, HTML tags, link density, metadata, and surrounding structure.
+3. Quantized gradient-boosted decision trees predict the title, authors, publication date, and article body.
+4. Selected blocks are assembled into a structured article object.
 
-The entire trained model weighs approximately 34 KB uncompressed.
-
-[Explore the architecture and benchmarks →](https://webxtract.taekim.dev/#how-it-works)
+[Architecture details and benchmarks →](https://webxtract.taekim.dev/#how-it-works)
 
 ## Limitations
 
-- Webxtract is experimental.
-- Requires Node.js 20+ for this npm package.
-- Accepts HTML strings. Fetching and JavaScript rendering are your responsibility.
-- Missing authors return `[]`. Unknown publication dates return `null`.
-- Extraction accuracy varies across websites and layouts.
+- Alpha release; extraction accuracy varies across websites and layouts.
+- Requires Node.js 20+.
+- Accepts raw HTML strings — fetching and JavaScript rendering are handled by the caller.
+- Missing authors return `[]`; unknown publication dates return `null`.
 
 ## License
 
