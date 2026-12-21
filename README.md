@@ -21,7 +21,7 @@
 ---
 
 <p align="center">
-  <img width="2674" height="1506" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" src="https://github.com/user-attachments/assets/6e877958-6d75-4a09-97a5-369753dc3319" />
+  <img width="2132" height="1312" alt="Webxtract live browser playground highlighting extracted Title, Authors, Date, and Body boxes" src="https://github.com/user-attachments/assets/15a95bac-047c-491a-a8db-83a5a1abb607" />
 </p>
 
 ## Why Webxtract?
@@ -162,21 +162,7 @@ Evaluated blind on **500 held-out domains** (346 from WCXB + 154 from AndyTheFac
 | Newspaper4k | 78.2% | 52.4% | 70.2% | 79.8% | 24.6% |
 | Extractus | 64.8% | 39.0% | 61.4% | 80.0% | 13.8% |
 
-<p align="center">
-  <img src="docs/benchmark.png" alt="Webxtract Tiny v8 blind benchmark across 500 held-out domains" width="860">
-</p>
-
-<sub>Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar days (`YYYY-MM-DD`). All four must pass on the same page.</sub>
-
 ---
-
-## Interactive Website (`/site`)
-
-[`site/`](site/) is a zero-build static web app that runs Webxtract **100% client-side in the browser**. Paste or upload any `.html` file to inspect highlighted **Title**, **Author**, **Date**, and **Body** boxes and click any metadata card to scroll directly to it.
-
-<p align="center">
-  <img src="docs/site-preview.png" alt="Webxtract site hero showing code snippet and before/after HTML extraction" width="860">
-</p>
 
 Run locally:
 
