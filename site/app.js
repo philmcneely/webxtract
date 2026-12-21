@@ -262,7 +262,7 @@ function renderBenchmarks() {
 
 // Install copy
 $("copy-install").addEventListener("click", async () => {
-  await navigator.clipboard.writeText("npm install @taehnkim/webxtract").catch(() => {});
+  await navigator.clipboard.writeText("npm install webxtract").catch(() => {});
   $("copy-install").textContent = "copied";
   setTimeout(() => ($("copy-install").textContent = "copy"), 1200);
 });

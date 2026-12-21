@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://webxtract.taekim.dev"><img src="https://img.shields.io/badge/demo-webxtract.taekim.dev-006fe6?style=flat-square" alt="Live demo"></a>
-  <a href="https://www.npmjs.com/package/@taehnkim/webxtract"><img src="https://img.shields.io/badge/npm-%40taehnkim%2Fwebxtract-cb3837?style=flat-square&logo=npm" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/webxtract"><img src="https://img.shields.io/badge/npm-webxtract-cb3837?style=flat-square&logo=npm" alt="npm"></a>
   <a href="https://webxtract.taekim.dev/#benchmarks"><img src="https://img.shields.io/badge/benchmarks-accuracy%20%26%20speed-178c47?style=flat-square" alt="Benchmarks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-72736b?style=flat-square" alt="MIT License"></a>
 </p>
@@ -40,10 +40,8 @@
 ### JavaScript / TypeScript
 
 ```sh
-npm install @taehnkim/webxtract
+npm install webxtract
 ```
-
-> Package publication to [npmjs.com/package/@taehnkim/webxtract](https://www.npmjs.com/package/@taehnkim/webxtract) is coming shortly. Until published, run directly from this repository with `node examples/extract.mjs`.
 
 **Input (`examples/article.html`)**
 
@@ -63,7 +61,7 @@ npm install @taehnkim/webxtract
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { extract } from '@taehnkim/webxtract'
+import { extract } from 'webxtract'
 
 const html = await readFile('examples/article.html', 'utf8')
 const article = await extract(html, {
@@ -93,7 +91,7 @@ console.log({
 <summary>Full return shape &amp; batch extraction (<code>extractMany</code>)</summary>
 
 ```js
-import { extractMany } from '@taehnkim/webxtract'
+import { extractMany } from 'webxtract'
 
 const { results } = await extractMany([html1, html2], { url: null })
 // Each item is { status: 'ok', result } or { status: 'error', error: { code, message } }
