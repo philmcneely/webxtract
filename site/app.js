@@ -492,6 +492,15 @@ function renderCanvas() {
     btn.setAttribute("aria-selected", String(on));
   }
 
+  const origLink = $("see-original-link");
+  if (/^https?:\/\/\S+/i.test(current.url || "")) {
+    origLink.href = current.url;
+    origLink.hidden = false;
+  } else {
+    origLink.removeAttribute("href");
+    origLink.hidden = true;
+  }
+
   const toggleBtn = $("toggle-discarded");
   toggleBtn.hidden = activeView !== "highlighted";
   toggleBtn.textContent = showDiscarded ? "hide discarded" : "show discarded";

@@ -599,6 +599,12 @@ button, input, textarea {
   gap: 0.25rem;
 }
 
+.pane-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .meta-list {
   padding: 0.75rem;
   overflow-y: auto;

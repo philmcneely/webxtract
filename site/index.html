@@ -162,7 +162,10 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
                 <button class="view-tab" data-view="clean" role="tab" aria-selected="false">clean text</button>
                 <button class="view-tab" data-view="html" role="tab" aria-selected="false">raw html</button>
               </div>
-              <button class="btn-ghost" id="toggle-discarded" aria-pressed="false">show discarded</button>
+              <div class="pane-actions">
+                <a class="btn-ghost" id="see-original-link" href="#" target="_blank" rel="noreferrer" hidden>see original ↗</a>
+                <button class="btn-ghost" id="toggle-discarded" aria-pressed="false">show discarded</button>
+              </div>
             </div>
             <div class="doc-canvas" id="doc-canvas" tabindex="0"></div>
           </div>
