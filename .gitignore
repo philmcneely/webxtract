@@ -44,3 +44,7 @@ __pycache__/
 .DS_Store
 .env
 .env.*
+
+**/train/templates.json
+**/benchmarks/*.json
+**/tiny.*.mjs

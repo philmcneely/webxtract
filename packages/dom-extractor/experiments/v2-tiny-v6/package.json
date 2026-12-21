@@ -1,0 +1,19 @@
+{
+  "name": "webxtract-tiny-v6",
+  "version": "0.0.0-experimental.6",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": "./tiny.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "htmlparser2": "10.1.0",
+    "entities": "7.0.1"
+  }
+}

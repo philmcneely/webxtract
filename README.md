@@ -39,3 +39,9 @@ From `v2-tiny-v5`, supply a matching local `tiny.bin`, then run `npm install`, `
 import { extractV2 } from './tiny.mjs'
 const article = await extractV2(html, { url })
 ```
+
+## Experimental author presence classifier
+
+[Tiny v6](packages/dom-extractor/experiments/v2-tiny-v6) tests whether a whole byline should be discarded. Keep v5 as the baseline. The new classifier cannot remove an unrelated link while preserving a valid author in the same prediction. Compare it against v5 using the benchmark scripts before deploying.
+
+To run the Python suite from the root, use `uv run --extra train --extra test python -m pytest tests/extraction`. The checkpoint integration test is skipped without the local model. All package manifests are private to guard against accidental npm publication.
