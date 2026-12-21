@@ -98,30 +98,13 @@ const SAMPLES = [
   },
 ];
 
-const ACCURACY_DATASETS = [
-  {
-    key: "blind62",
-    label: "62 unseen sites (incl. JEV)",
-    note: "Tested on 62 articles from websites the model has never seen during training (13 topics: news, finance, food, travel, essays, etc.). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.",
-    rows: [
-      { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
-      { name: "Mozilla Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
-      { name: "JEV (cloud API)", all4: 41.9, title: 91.9, author: 67.7, date: 67.7, body: 75.8 },
-      { name: "Extractus", all4: 30.6, title: 79.0, author: 33.9, date: 80.6, body: 85.5 },
-    ],
-  },
-  {
-    key: "blind500",
-    label: "500 unseen sites",
-    note: "Tested on 500 articles from 500 websites the model has never seen during training (from the WCXB and AndyTheFactory public benchmarks). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.",
-    rows: [
-      { name: "webxtract", featured: true, all4: 51.8, title: 89.8, author: 76.2, date: 81.2, body: 88.6 },
-      { name: "Trafilatura", all4: 29.2, title: 71.0, author: 64.2, date: 74.6, body: 84.4 },
-      { name: "Mozilla Readability", all4: 28.4, title: 71.2, author: 62.0, date: 63.4, body: 83.8 },
-      { name: "Newspaper4k", all4: 24.6, title: 78.2, author: 52.4, date: 70.2, body: 79.8 },
-      { name: "Extractus", all4: 13.8, title: 64.8, author: 39.0, date: 61.4, body: 80.0 },
-    ],
-  },
+const ACCURACY_ROWS = [
+  { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
+  { name: "Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
+  { name: "Trafilatura", all4: 45.2, title: 96.8, author: 74.2, date: 77.4, body: 87.1 },
+  { name: "Newspaper4k", all4: 41.9, title: 90.3, author: 59.7, date: 88.7, body: 79.0 },
+  { name: "JEV", all4: 41.9, title: 91.9, author: 67.7, date: 67.7, body: 75.8 },
+  { name: "Extractus", all4: 30.6, title: 79.0, author: 35.5, date: 80.6, body: 85.5 },
 ];
 
 const ACCURACY_METRICS = [
@@ -133,31 +116,32 @@ const ACCURACY_METRICS = [
 ];
 
 const SPEED_METRICS = [
-  { key: "med", label: "Median / page", max: 210, ticks: ["0ms", "52ms", "105ms", "158ms", "210ms"], fmt: (v) => `${v.toFixed(2)}ms` },
-  { key: "total", label: "Total (62 pages)", max: 15000, ticks: ["0s", "3.8s", "7.5s", "11.3s", "15.0s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
+  { key: "med", label: "Median / page", max: 240, ticks: ["0ms", "60ms", "120ms", "180ms", "240ms"], fmt: (v) => `${v.toFixed(2)}ms` },
+  { key: "total", label: "Total (62 pages)", max: 20000, ticks: ["0s", "5s", "10s", "15s", "20s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
 ];
 
 const SPEED_ROWS = [
   { name: "webxtract", featured: true, med: 4.68, total: 355 },
-  { name: "Readability + linkedom", med: 5.75, total: 400 },
+  { name: "Trafilatura", med: 8.28, total: 1707 },
   { name: "Extractus", med: 15.41, total: 1408 },
-  { name: "Readability + jsdom", med: 20.51, total: 1620 },
-  { name: "JEV (cloud API)", med: 197.3, total: 14362 },
+  { name: "Readability", med: 20.51, total: 1620 },
+  { name: "JEV", med: 197.3, total: 14362 },
+  { name: "Newspaper4k", med: 221.53, total: 18581 },
 ];
 
 const SIZE_METRICS = [
-  { key: "kb", label: "Installed size", max: 13500, ticks: ["0KB", "3.4MB", "6.8MB", "10.1MB", "13.5MB"], fmt: (v) => (v >= 1024 ? `${(v / 1024).toFixed(2)}MB` : `${v}KB`) },
+  { key: "kb", label: "Installed size", max: 44000, ticks: ["0MB", "11MB", "22MB", "33MB", "44MB"], fmt: (v) => (v >= 1024 ? `${(v / 1024).toFixed(2)}MB` : `${v}KB`) },
   { key: "pkgs", label: "Packages", max: 44, ticks: ["0", "11", "22", "33", "44"], fmt: (v) => `${v} ${v === 1 ? "pkg" : "pkgs"}` },
 ];
 
 const SIZE_ROWS = [
   { name: "webxtract", featured: true, kb: 210, pkgs: 1 },
-  { name: "Readability + linkedom", kb: 2698, pkgs: 15 },
   { name: "Extractus", kb: 2865, pkgs: 16 },
-  { name: "Readability + jsdom", kb: 12874, pkgs: 40 },
+  { name: "Readability", kb: 12874, pkgs: 40 },
+  { name: "Trafilatura", kb: 27095, pkgs: 13 },
+  { name: "Newspaper4k", kb: 42504, pkgs: 22 },
 ];
 
-let accDatasetKey = "blind62";
 let accKey = "all4";
 let speedKey = "med";
 let sizeKey = "kb";
@@ -271,19 +255,6 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
 }
 
 function renderBenchmarks() {
-  const ds = ACCURACY_DATASETS.find((d) => d.key === accDatasetKey) || ACCURACY_DATASETS[0];
-  $("acc-dataset-pills").innerHTML = ACCURACY_DATASETS.map(
-    (d) =>
-      `<button class="chart-pill ${d.key === accDatasetKey ? "active" : ""}" data-ds-key="${d.key}" role="tab" aria-selected="${d.key === accDatasetKey}">${esc(d.label)}</button>`,
-  ).join("");
-  $("acc-dataset-pills").onclick = (e) => {
-    const btn = e.target.closest("[data-ds-key]");
-    if (!btn) return;
-    accDatasetKey = btn.dataset.dsKey;
-    renderBenchmarks();
-  };
-  $("acc-note").textContent = ds.note;
-
   renderGpuChart({
     gridId: "acc-grid",
     pillsId: "acc-pills",
@@ -293,12 +264,12 @@ function renderBenchmarks() {
       accKey = k;
       renderBenchmarks();
     },
-    rows: ds.rows,
+    rows: ACCURACY_ROWS,
     higherIsBetter: true,
     fmtVal: (v) => `${v.toFixed(1)}%`,
     fmtDelta: (r, v, base) => {
       if (r.featured) {
-        const best = Math.max(...ds.rows.map((x) => x[accKey]));
+        const best = Math.max(...ACCURACY_ROWS.map((x) => x[accKey]));
         return v >= best ? "best" : `${(v - best).toFixed(1)} pts`;
       }
       const diff = base - v;

@@ -166,34 +166,35 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       </div>
     </section>
 
-    <!-- Benchmarks (Accuracy, Speed, Size — interactive gpu-lexer style) -->
+    <!-- Benchmarks (Accuracy, Speed, Size — unified 6-extractor benchmark) -->
     <section class="benchmarks" id="benchmarks">
       <!-- 1. ACCURACY -->
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Accuracy on unseen websites</h2>
-            <div class="chart-pills" id="acc-dataset-pills" role="tablist" aria-label="Benchmark dataset"></div>
+            <h2>Accuracy on 62 unseen websites</h2>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
           </div>
           <span class="chart-hint">higher is better</span>
         </div>
         <div class="chart-grid" id="acc-grid"></div>
-        <figcaption class="chart-note" id="acc-note"></figcaption>
+        <figcaption class="chart-note">
+          Tested on 62 real articles from websites the model has never seen during training (13 topics: news, finance, food, travel, essays, science, sports, etc.). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.
+        </figcaption>
       </figure>
 
       <!-- 2. SPEED -->
       <figure class="gpu-chart" id="chart-speed">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Speed on 62 web articles</h2>
+            <h2>Speed on 62 unseen websites</h2>
             <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
           </div>
           <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Timed on the same 62 real articles across 13 topics (Node.js 26, Apple Silicon, warmed up). JEV (jev-latest) includes HTML prep plus its cloud API round trip (777k tokens across 62 pages).
+          Timed on the same 62 articles on Apple Silicon (warmed up, excluding HTML download). JEV (jev-latest) includes HTML prep plus cloud API round trip (777k tokens across 62 pages).
         </figcaption>
       </figure>
 
@@ -208,7 +209,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies.
+          webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies. JEV runs in the cloud and has no local weights.
         </figcaption>
       </figure>
     </section>
