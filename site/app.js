@@ -1,4 +1,5 @@
 import { extract, init } from "./webxtract.browser.mjs";
+import sampleHtml from "./samples/articles.mjs";
 
 const $ = (id) => document.getElementById(id);
 
@@ -363,12 +364,7 @@ function renderArticle({ title, authors, publishedAt, bodyText }) {
   result.hidden = toggle.hidden = false;
 }
 
-async function loadPage(raw, file, signal) {
-  if (file) {
-    const response = await fetch(file, { signal });
-    if (!response.ok) throw Error("Could not load the sample article.");
-    return { url: raw, html: await response.text() };
-  }
+async function loadPage(raw, signal) {
   if (!articleUrl(raw)) {
     throw Error("Enter an article URL starting with https:// or http://.");
   }
@@ -386,16 +382,17 @@ async function runDemo(example, warmUp = false) {
   const { signal } = pending;
   if (example) input.value = example.dataset.url;
   updateInput();
-  const file = example?.dataset.file;
+  const raw = input.value.trim();
+  const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
   $("fetch-url-btn").disabled = true;
   check.setAttribute("hidden", "");
-  statusText.textContent = file ? "Loading example…" : "Fetching article…";
+  statusText.textContent = snapshot ? "Loading example…" : "Fetching article…";
   result.setAttribute("aria-busy", "true");
   result.hidden = false;
   toggle.hidden = original.hidden = true;
   try {
     const [{ url, html }] = await Promise.all([
-      loadPage(input.value.trim(), file, signal),
+      snapshot ? { url: raw, html: snapshot } : loadPage(raw, signal),
       init("./tiny.bin"),
     ]);
     if (signal.aborted) return;
