@@ -2742,6 +2742,15 @@ def extract_date_candidates(
         extra_upd_cue: bool = False,
         attr_context: str = "",
     ) -> None:
+        # Quoted email headers date the message, not the enclosing essay.
+        if b_idx is not None and 0 <= b_idx < num_blocks:
+            blk = blocks[b_idx]
+            if (
+                blk.tag == "pre"
+                and re.search(r"(?im)^from:", blk.text)
+                and re.search(r"(?im)^date:", blk.text)
+            ):
+                return
         acc = _get(parsed.iso)
         acc.seen_visible = True
         acc.visible_mentions += 1

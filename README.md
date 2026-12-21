@@ -115,7 +115,7 @@ Every `extract()` result includes:
 ### Python
 
 ```sh
-uv sync
+pip install webxtract
 ```
 
 **Code (`examples/extract.py`)**
@@ -146,7 +146,7 @@ print({
 }
 ```
 
-> Pass a local V2 checkpoint via `WEBXTRACT_CHECKPOINT=/path/to/bundle.npz` or `extract(html, bundle_path=...)`. Missing bylines return `[]`; missing dates return `None`.
+> Ships with the same `33.9 KB` quantized Tiny v9 weights (`tiny.bin`) bundled inside the wheel. Use `extract_many(htmls, workers=4)` for batch extraction. Missing bylines return `[]`; missing dates return `None`.
 
 ---
 

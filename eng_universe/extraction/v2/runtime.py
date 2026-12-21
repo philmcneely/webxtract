@@ -63,6 +63,9 @@ class ExtractedArticle:
     body_text: str | None
     body_confidence: float
     body_block_ids: list[int]
+    byline_confidence: float = 0.0
+    author_presence: float | None = None
+    published_at_raw: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

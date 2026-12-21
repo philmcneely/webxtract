@@ -153,6 +153,7 @@ class JsonLdArticle:
     date_published: str | None = None
     date_modified: str | None = None
     date_created: str | None = None
+    structured_body: str | None = None
 
     @property
     def is_article_type(self) -> bool:
@@ -638,6 +639,9 @@ def extract_jsonld(root: Node) -> list[JsonLdArticle]:
                         date_published=date_published,
                         date_modified=date_modified,
                         date_created=date_created,
+                        structured_body=(
+                            obj["articleBody"] if isinstance(obj.get("articleBody"), str) else None
+                        ),
                     )
                 )
 

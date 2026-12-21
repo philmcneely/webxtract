@@ -982,7 +982,7 @@ class Node:
         walk(self)
         return _join_spaced_chunks(chunks)
 
-    def readable_text(self) -> str:
+    def readable_text(self, prose_only: bool = False) -> str:
         """Clean human-readable text preserving blocks, ``<pre><code>``, lists, and tables."""
         if self.tag == "pre":
             return _extract_pre_text(self)
@@ -1048,6 +1048,9 @@ class Node:
                     if ctag == "br":
                         parts.append("\n")
                         prev_was_element = False
+                        continue
+                    if prose_only and ctag in ("pre", "table"):
+                        parts.append("\n\n")
                         continue
                     if ctag == "pre":
                         pre_txt = _extract_pre_text(child)
@@ -1545,8 +1548,11 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
     # Precompute bottom-up structural sets in a single O(N) post-order pass:
     # - has_block_desc: node_ids that contain at least one visible descendant in BLOCK_TAGS
     # - layout_tables: table node_ids that contain article/main/h1/nav descendants
+    from eng_universe.extraction.v2.dates import MONTH_MAP
+
     has_block_desc: set[int] = set()
     layout_tables: set[int] = set()
+    prose_rows: set[int] = set()
 
     for start in roots:
         post_order: list[Node] = []
@@ -1572,6 +1578,29 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
                     child_has_block = True
                 if child.tag in LAYOUT_TABLE_MARKERS or child.node_id in has_layout_marker:
                     child_has_layout = True
+            # Malformed tables can swallow the remaining post in a non-cell subtree.
+            if cur.tag == "table" and any(
+                isinstance(c, Node)
+                and c.tag in ("div", "section")
+                and c.node_id in has_block_desc
+                for c in cur.children
+            ):
+                child_has_layout = True
+            # Older sites put an entire essay beside a navigation cell. Keep grids
+            # and header tables atomic, even when they contain long descriptions.
+            if cur.tag == "table" and not child_has_layout:
+                rows = _direct_table_rows(cur)
+                if len(rows) == 1 and cur.find("th") is None and cur.find("caption") is None:
+                    for cell in _direct_row_cells(rows[0]):
+                        long_paras = [
+                            p
+                            for p in cell.readable_text(prose_only=True).split("\n\n")
+                            if len(p) >= 100
+                        ]
+                        if len(long_paras) >= 3:
+                            prose_rows.add(rows[0].node_id)
+                            child_has_layout = True
+                            break
             if child_has_block:
                 has_block_desc.add(cid)
             if child_has_layout:
@@ -1581,28 +1610,36 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
 
     blocks: list[AtomicBlock] = []
 
-    def emit_element_block(node: Node) -> None:
-        clean = node.readable_text()
-        if not clean:
+    def emit_element_block(
+        node: Node,
+        items: tuple[Node | str, ...] | None = None,
+        tag: str | None = None,
+        clean: str | None = None,
+        raw: str | None = None,
+    ) -> None:
+        eff_clean = node.readable_text() if clean is None else clean
+        if not eff_clean:
             return
-        raw = node.raw_text()
-        words = clean.split()
+        eff_raw = node.raw_text() if raw is None else raw
+        eff_items = (node,) if items is None else items
+        eff_tag = node.tag if tag is None else tag
+        words = eff_clean.split()
         word_count = len(words)
         ancestor_tags, ancestor_classes, in_link = _collect_ancestor_info(node)
         link_count, link_word_count = _count_links_in_items(
-            (node,), in_link_ancestor=in_link, total_words=word_count
+            eff_items, in_link_ancestor=in_link, total_words=word_count
         )
-        ctx = _effective_block_context(node, (node,))
+        ctx = _effective_block_context(node, eff_items)
         blocks.append(
             AtomicBlock(
                 block_id=len(blocks),
                 element=node,
-                nodes=(node,),
-                tag=node.tag,
-                text=clean,
-                raw_text=raw,
+                nodes=eff_items,
+                tag=eff_tag,
+                text=eff_clean,
+                raw_text=eff_raw,
                 word_count=word_count,
-                char_count=len(clean),
+                char_count=len(eff_clean),
                 link_count=link_count,
                 link_word_count=link_word_count,
                 context=ctx,
@@ -1613,7 +1650,7 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
             )
         )
 
-    def flush_inline(container: Node, pending: list[Node | str]) -> None:
+    def flush_inline(container: Node, pending: list[Node | str], prose: bool = False) -> None:
         if not pending:
             return
         trimmed = _trim_inline_items(pending)
@@ -1623,42 +1660,25 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
         clean, raw = _format_inline_run(list(trimmed))
         if not clean:
             return
-        # If the run consists of a single element node, use it as the primary element
-        # so its attributes (e.g. <time datetime="...">) and context stay directly accessible.
         if len(trimmed) == 1 and isinstance(trimmed[0], Node):
             primary = trimmed[0]
         else:
             primary = container
+        if prose:
+            # Skip a standalone month/year dateline without inventing a day.
+            dm = re.match(r"^(\S+) \d{4}$", clean)
+            if dm and dm.group(1).lower() in MONTH_MAP:
+                return
+        emit_element_block(primary, trimmed, "p" if prose else "#inline", clean, raw)
 
-        ctx = _effective_block_context(primary, trimmed)
-        words = clean.split()
-        word_count = len(words)
-        ancestor_tags, ancestor_classes, in_link = _collect_ancestor_info(primary)
-        link_count, link_word_count = _count_links_in_items(
-            trimmed, in_link_ancestor=in_link, total_words=word_count
-        )
-        blocks.append(
-            AtomicBlock(
-                block_id=len(blocks),
-                element=primary,
-                nodes=trimmed,
-                tag="#inline",
-                text=clean,
-                raw_text=raw,
-                word_count=word_count,
-                char_count=len(clean),
-                link_count=link_count,
-                link_word_count=link_word_count,
-                context=ctx,
-                ancestor_tags=ancestor_tags,
-                ancestor_classes=ancestor_classes,
-                dom_depth=primary.depth,
-                is_hidden=ctx.is_hidden,
-            )
-        )
-
-    def walk(node: Node) -> None:
+    def walk(node: Node, prose: bool = False) -> None:
         tag = node.tag
+        if tag == "td" and node.parent is not None and node.parent.node_id in prose_rows:
+            # Ignore link-only navigation cells next to the essay.
+            words = len(node.spaced_text().split())
+            if words and _count_links_in_items((node,), in_link_ancestor=False, total_words=words)[1] >= words:
+                return
+            prose = True
         if tag != "#document" and tag in NON_VISIBLE_TAGS:
             return
 
@@ -1667,33 +1687,52 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
             emit_element_block(node)
             return
         if tag == "table" and node.node_id not in layout_tables:
-            emit_element_block(node)
-            return
-        if tag == "p" and node.node_id not in has_block_desc:
+            # Small linked callouts embedded in a prose cell can precede the story.
+            if (
+                prose
+                and node.find("a") is not None
+                and node.find("img") is not None
+                and len(_direct_table_rows(node)) == 1
+                and len(node.spaced_text()) < 100
+            ):
+                return
             emit_element_block(node)
             return
 
         # Any leaf block container (other than <body>/#document) with no block descendants.
-        if tag in BLOCK_TAGS and tag != "body" and node.node_id not in has_block_desc:
+        if not prose and tag in BLOCK_TAGS and tag != "body" and node.node_id not in has_block_desc:
             emit_element_block(node)
             return
 
         # Container with block descendants (or <body>/#document): walk children and
         # flush contiguous inline runs between block children.
         pending: list[Node | str] = []
+        br = False
         for child in node.children:
+            if prose:
+                if br and isinstance(child, str) and not child.strip():
+                    continue
+                if isinstance(child, Node) and child.tag == "br" and br:
+                    flush_inline(node, pending, True)
+                    br = False
+                    continue
+                br = isinstance(child, Node) and child.tag == "br"
             if isinstance(child, str):
                 pending.append(child)
                 continue
             ctag = child.tag
             if ctag in NON_VISIBLE_TAGS:
                 continue
-            if ctag in BLOCK_TAGS or child.node_id in has_block_desc:
-                flush_inline(node, pending)
-                walk(child)
+            if (
+                ctag in BLOCK_TAGS
+                or child.node_id in has_block_desc
+                or (prose and ctag == "font" and child.find("br") is not None)
+            ):
+                flush_inline(node, pending, prose)
+                walk(child, prose)
             else:
                 pending.append(child)
-        flush_inline(node, pending)
+        flush_inline(node, pending, prose)
 
     for start in roots:
         walk(start)
