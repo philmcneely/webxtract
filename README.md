@@ -28,3 +28,14 @@ console.log(result.title, result.authors, result.publishedAt, result.bodyText)
 ```
 
 For training, install the optional Python dependencies with `uv sync --extra train`. Supply your own labeled data and keep evaluation sites separate from the fit split.
+
+## Tiny
+
+Under `packages/dom-extractor/experiments/`, `v2-tiny` contains the original distillation and size search. `v2-tiny-v5` adds structural filtering, metadata recovery and faster tree evaluation. The standalone playground sources in `v2-playground` require local runtime exports, a sample pack and reference outputs. They are preserved for development.
+
+From `v2-tiny-v5`, supply a matching local `tiny.bin`, then run `npm install`, `npm run build` and `npm test`. The two runtime files are `tiny.mjs` and `tiny.bin`. Keep them together. The size limit is 100,000 bytes total after compressing each file with gzip level 9. The Node API accepts raw HTML and an optional URL.
+
+```js
+import { extractV2 } from './tiny.mjs'
+const article = await extractV2(html, { url })
+```

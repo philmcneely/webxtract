@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>V2 · Extraction playground</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+<svg viewBox="0 0 34 34" width="33" height="33" fill="none" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#5142cf"/><path d="M7 12l10-5 10 5-10 5z" fill="#fff"/><path d="M7 17l10 5 10-5M7 22l10 5 10-5" stroke="white" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+<h1>Extraction playground</h1><span class="version">V2</span><span class="model">Run 06 · Hybrid</span>
+<div class="spacer"></div><span id="mode"></span>
+<button id="try">Name test</button><button id="upload" class="primary">Add HTML</button>
+</header>
+<main>
+<nav>
+<div class="heading"><h2>Test pages</h2><small id="count"></small></div>
+<div class="search"><input id="query" type="search" placeholder="Search site or title" aria-label="Search samples"></div>
+<div id="filters" class="segments"><button data-filter="all">All</button><button data-filter="pass">Pass</button><button data-filter="miss">Miss</button></div>
+<div id="list"></div>
+<div class="bottom"><button id="prev" aria-label="Previous sample">←</button><button id="next" aria-label="Next sample">→</button><span>Browse pages</span></div>
+</nav>
+<section id="middle">
+<div class="bar">
+<div class="tabs" id="tabs"><button data-tab="article">Article</button><button data-tab="blocks">DOM blocks</button><button data-tab="html">HTML</button><button data-tab="json">JSON</button></div>
+<div class="spacer"></div><button id="copy">Copy</button></div>
+<div id="canvas" tabindex="0" aria-label="Document"></div>
+</section>
+<aside>
+<div class="bar"><h2>Predictions</h2><div class="spacer"></div><small id="latency"></small><button id="rerun">Run again</button></div>
+<div id="details"></div>
+</aside>
+</main>
+<dialog id="dialog"><div class="heading"><h2 id="dialogtitle">Add HTML</h2><div class="spacer"></div><button id="close" aria-label="Close">×</button></div>
+<div id="offlineinfo">This file contains saved predictions. To run your own HTML, open <code>start.command</code> in the v2-playground folder. It opens the local Python model in your browser.</div>
+<div id="liveform">
+<p>Choose a local file or paste the HTML below. Inputs stay on this computer and are never saved.</p>
+<input type="file" id="file" accept=".html,.htm,text/html"><textarea id="paste" placeholder="Paste raw HTML here…" aria-label="Raw HTML"></textarea>
+<button class="primary" id="submit">Run extraction</button><span id="error"></span>
+</div></dialog>
+<script src="/app.js"></script>
+</body></html>
