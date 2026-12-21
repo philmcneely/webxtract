@@ -1,0 +1,24 @@
+{
+  "name": "webxtract-tiny-v8",
+  "version": "0.0.0-experimental.8",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": "./tiny.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "htmlparser2": "10.1.0",
+    "entities": "7.0.1",
+    "tldts": "6.1.86",
+    "jsdom": "26.1.0",
+    "@mozilla/readability": "0.6.0",
+    "linkedom": "0.18.13",
+    "@extractus/article-extractor": "9.0.1"
+  }
+}
