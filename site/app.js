@@ -4,99 +4,35 @@ const $ = (id) => document.getElementById(id);
 
 const SAMPLES = [
   {
-    id: "eng-blog",
-    label: "eng-blog.html",
-    url: "https://example.org/blog/batched-writes",
-    html: `<!doctype html>
-<html lang="en">
-<head>
-  <title>Why we batched our writes | Example Engineering</title>
-  <meta property="og:type" content="article">
-  <meta name="author" content="Tae Kim">
-  <meta property="article:published_time" content="2026-05-04T10:00:00Z">
-</head>
-<body>
-  <header>
-    <nav><a href="/">Home</a> · <a href="/blog">Engineering</a> · <a href="/careers">Careers</a> · <a href="/login">Sign in</a></nav>
-  </header>
-  <main>
-    <article>
-      <h1>Why we batched our writes</h1>
-      <p class="byline">By <a rel="author" href="/authors/tae">Tae Kim</a></p>
-      <time datetime="2026-05-04">May 4, 2026</time>
-      <p>Our crawler used to write one row per HTTP request. Even with connection pooling tuned, most of each worker's wall-clock time went into waiting for the database to acknowledge tiny single-row commits.</p>
-      <p>We grouped incoming rows into fixed batches of 100 with a 250ms flush window. The same worker pool immediately jumped from 140 writes per second to over 4,800 writes per second with zero hardware changes.</p>
-      <p>The trickiest failure mode wasn't throughput — it was partial retries. Whenever a single malformed URL failed a constraint check, the entire batch aborted. Splitting validation ahead of the buffer eliminated retry amplification completely.</p>
-    </article>
-    <aside class="newsletter">
-      <p>Subscribe to our weekly engineering digest. Unsubscribe anytime.</p>
-    </aside>
-  </main>
-  <footer>
-    <a href="/share">Post on LinkedIn</a> · <a href="/privacy">Privacy Policy</a> · © 2026 Example Corp
-  </footer>
-</body>
-</html>`,
+    id: "deliveroo",
+    label: "deliveroo.engineering",
+    file: "./samples/deliveroo-eng.html",
+    url: "https://deliveroo.engineering/2026/02/16/demystifying-ai-agents.html",
   },
   {
-    id: "uncredited",
-    label: "uncredited-news.html",
-    url: "https://civicpress.example/releases/2026/11/transit-battery-pilot",
-    html: `<!doctype html>
-<html lang="en">
-<head>
-  <title>City Transit Completes 12-Month Electric Bus Battery Trial — Civic Press</title>
-  <meta property="og:type" content="article">
-  <meta property="article:published_time" content="2026-11-18T14:30:00Z">
-</head>
-<body>
-  <nav><a href="/">Newsroom</a> <a href="/press">Press Releases</a> <a href="/contact">Media Kit</a></nav>
-  <div class="cookie-banner">We use cookies to improve site performance. Accept all.</div>
-  <main>
-    <article>
-      <h1>City Transit Completes 12-Month Electric Bus Battery Trial</h1>
-      <div class="meta"><time datetime="2026-11-18">November 18, 2026</time> · 3 min read</div>
-      <p>METRO CENTER — After twelve months of cold-weather and summer peak operation across four arterial routes, the regional transit authority published final performance metrics from its 40-vehicle electric bus pilot.</p>
-      <p>Fleet availability averaged 96.4 percent across 1.9 million revenue miles, outperforming diesel baselines on scheduled maintenance downtime while cutting depot energy costs by 31 percent.</p>
-      <p>Overnight depot charging handled 92 percent of daily range requirements without mid-route swaps, though steep winter hills still required an extra 18 percent reserve margin on Route 14.</p>
-    </article>
-  </main>
-  <footer>
-    <p>Media inquiries: press@civicpress.example · Share on X · Print this page</p>
-  </footer>
-</body>
-</html>`,
+    id: "rand",
+    label: "rand.org",
+    file: "./samples/rand-policy.html",
+    url: "https://www.rand.org/pubs/commentary/2026/12/regulation-tightened-and-gun-deaths-fell-now-rules.html",
   },
   {
-    id: "multi-author",
-    label: "multi-author.html",
-    url: "https://fieldnotes.example/2026/09/coastal-kelp-mapping",
-    html: `<!doctype html>
-<html lang="en">
-<head>
-  <title>Mapping Pacific Kelp Forests With Open Satellite Imagery</title>
-  <meta property="og:type" content="article">
-  <meta property="article:published_time" content="2026-09-12T08:00:00Z">
-</head>
-<body>
-  <header><nav><a href="/">Field Notes</a> <a href="/issues">Archive</a> <a href="/about">About</a></nav></header>
-  <article>
-    <h1>Mapping Pacific Kelp Forests With Open Satellite Imagery</h1>
-    <div class="byline">Written by <a rel="author" href="/team/maya">Maya Lin-Sato</a> and <a rel="author" href="/team/david">David Okafor</a></div>
-    <time datetime="2026-09-12">September 12, 2026</time>
-    <p>Giant kelp canopies can grow two feet in a single day and vanish just as quickly after a marine heatwave. Traditional dive surveys only cover a few kilometers of coastline per season.</p>
-    <p>By combining 10-meter Sentinel-2 infrared bands with tidal height tables, our open pipeline reconstructs quarterly canopy density along 1,400 kilometers of coastline in under twenty minutes on a laptop.</p>
-    <p>The biggest accuracy gain came from masking whitewater surf zones before classification — bright foam otherwise mimics the near-infrared reflectance of floating blades.</p>
-  </article>
-  <section class="related">
-    <h3>Related stories</h3>
-    <p>By Elena Torres — How estuary sensors survive winter storms</p>
-  </section>
-  <footer><p>Follow Field Notes · RSS Feed</p></footer>
-</body>
-</html>`,
+    id: "robinsloan",
+    label: "robinsloan.com",
+    file: "./samples/robinsloan-essay.html",
+    url: "https://www.robinsloan.com/lab/pretraining-filtering/",
   },
 ];
+
+const sampleHtmlCache = new Map();
+
+async function loadSampleHtml(sample) {
+  if (sampleHtmlCache.has(sample.id)) return sampleHtmlCache.get(sample.id);
+  const res = await fetch(sample.file);
+  if (!res.ok) throw Error(`Failed to load sample ${sample.label}`);
+  const html = await res.text();
+  sampleHtmlCache.set(sample.id, html);
+  return html;
+}
 
 const ACCURACY_ROWS = [
   { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
@@ -149,7 +85,7 @@ let sizeKey = "kb";
 let current = {
   label: SAMPLES[0].label,
   url: SAMPLES[0].url,
-  html: SAMPLES[0].html,
+  html: "",
   result: null,
   ms: 0,
 };
@@ -168,9 +104,13 @@ function esc(s) {
   }[c]));
 }
 
-function highlightJson(obj) {
-  const raw = JSON.stringify(obj, null, 2);
-  return esc(raw).replace(
+function highlightJsonValue(val, indent = "  ") {
+  const raw = JSON.stringify(val, null, 2);
+  const indented = raw
+    .split("\n")
+    .map((line, i) => (i === 0 ? line : indent + line))
+    .join("\n");
+  return esc(indented).replace(
     /(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
     (match, str, colon, boolNull) => {
       if (str) {
@@ -181,6 +121,47 @@ function highlightJson(obj) {
       if (boolNull) return `<span class="jb">${boolNull}</span>`;
       return `<span class="jn">${match}</span>`;
     },
+  );
+}
+
+const JSON_KEY_TO_FIELD = {
+  title: "title",
+  authors: "author",
+  publishedAt: "date",
+  bodyText: "body",
+};
+
+function renderHighlightedJson(obj) {
+  const entries = Object.entries(obj);
+  const lines = entries.map(([k, v], i) => {
+    const comma = i < entries.length - 1 ? "," : "";
+    const f = JSON_KEY_TO_FIELD[k];
+    const lineHtml = `<span class="jk">&quot;${esc(k)}&quot;</span>: ${highlightJsonValue(v, "  ")}${comma}`;
+    if (f) {
+      const focused = activeField === f ? " focused-inline" : "";
+      return `  <span class="json-field${focused}" id="json-field-${f}">${lineHtml}</span>`;
+    }
+    return `  ${lineHtml}`;
+  });
+  return `{\n${lines.join("\n")}\n}`;
+}
+
+function renderRawHtmlWithHighlight(html, fieldKey) {
+  if (!fieldKey || !current.result) return esc(html);
+  const r = current.result;
+  let needle = null;
+  if (fieldKey === "title") needle = r.title;
+  else if (fieldKey === "author") needle = r.authors?.[0];
+  else if (fieldKey === "date") needle = r.publishedAtRaw || r.publishedAt;
+  else if (fieldKey === "body") needle = (r.bodyText || "").split(/\n+/)[0]?.slice(0, 60);
+
+  if (!needle || needle.length < 3) return esc(html);
+  const idx = html.toLowerCase().indexOf(needle.toLowerCase());
+  if (idx < 0) return esc(html);
+  return (
+    esc(html.slice(0, idx)) +
+    `<mark class="raw-hit" id="raw-hit">${esc(html.slice(idx, idx + needle.length))}</mark>` +
+    esc(html.slice(idx + needle.length))
   );
 }
 
@@ -403,13 +384,12 @@ function renderCanvas() {
 
   if (activeView === "json") {
     const { trace: _, ...cleanJson } = r;
-    canvas.innerHTML = `<pre class="raw-pre">${highlightJson(cleanJson)}</pre>`;
+    canvas.innerHTML = `<pre class="raw-pre">${renderHighlightedJson(cleanJson)}</pre>`;
     return;
   }
 
   if (activeView === "html") {
-    canvas.innerHTML = `<pre class="raw-pre"></pre>`;
-    canvas.firstChild.textContent = current.html;
+    canvas.innerHTML = `<pre class="raw-pre">${renderRawHtmlWithHighlight(current.html, activeField)}</pre>`;
     return;
   }
 
@@ -418,20 +398,22 @@ function renderCanvas() {
       canvas.innerHTML = `<p class="muted">Non-article page — no article text extracted.</p>`;
       return;
     }
-    const metaBits = [
-      r.authors?.length ? r.authors.join(", ") : null,
-      r.publishedAt || null,
-    ].filter(Boolean);
     const paras = (r.bodyText || "")
       .split(/\n{2,}/)
       .filter(Boolean)
       .map((p) => `<p>${esc(p)}</p>`)
       .join("");
+    const auText = r.authors?.length ? r.authors.join(", ") : "None";
+    const dtText = r.publishedAt || "None";
     canvas.innerHTML = `
       <article class="clean-article">
-        <h3>${esc(r.title || "Untitled")}</h3>
-        ${metaBits.length ? `<div class="clean-byline">${esc(metaBits.join(" · "))}</div>` : ""}
-        <div class="clean-body">${paras || '<p class="muted">None</p>'}</div>
+        <h3 id="clean-title" class="${activeField === "title" ? "focused-inline" : ""}">${esc(r.title || "None")}</h3>
+        <div class="clean-byline">
+          <span id="clean-author" class="${activeField === "author" ? "focused-inline" : ""}">${esc(auText)}</span>
+          <span aria-hidden="true">·</span>
+          <span id="clean-date" class="${activeField === "date" ? "focused-inline" : ""}">${esc(dtText)}</span>
+        </div>
+        <div id="clean-body" class="clean-body ${activeField === "body" ? "focused-inline" : ""}">${paras || '<p class="muted">None</p>'}</div>
       </article>`;
     return;
   }
@@ -463,21 +445,40 @@ function renderCanvas() {
 function jumpToField(fieldKey) {
   activeField = fieldKey;
   renderMetadata();
-  if (activeView !== "highlighted") {
-    activeView = "highlighted";
-    renderCanvas();
-  }
-  const ids = current.result?.trace?.fieldBlocks?.[fieldKey] || [];
-  const canvas = $("doc-canvas");
-  canvas.querySelectorAll(".doc-block.focused").forEach((el) => el.classList.remove("focused"));
-  if (!ids.length) return;
 
-  const idx = (fieldCursor[fieldKey] || 0) % ids.length;
-  fieldCursor[fieldKey] = idx + 1;
-  const target = document.getElementById(`block-${ids[idx]}`);
-  if (target) {
-    target.classList.add("focused");
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (activeView === "highlighted") {
+    const ids = current.result?.trace?.fieldBlocks?.[fieldKey] || [];
+    const canvas = $("doc-canvas");
+    canvas.querySelectorAll(".doc-block.focused").forEach((el) => el.classList.remove("focused"));
+    if (!ids.length) return;
+    const idx = (fieldCursor[fieldKey] || 0) % ids.length;
+    fieldCursor[fieldKey] = idx + 1;
+    const target = document.getElementById(`block-${ids[idx]}`);
+    if (target) {
+      target.classList.add("focused");
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    return;
+  }
+
+  if (activeView === "json") {
+    renderCanvas();
+    const target = document.getElementById(`json-field-${fieldKey}`);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+
+  if (activeView === "clean") {
+    renderCanvas();
+    const target = document.getElementById(`clean-${fieldKey}`);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+
+  if (activeView === "html") {
+    renderCanvas();
+    const target = document.getElementById("raw-hit");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 }
 
@@ -495,6 +496,15 @@ async function runExtraction(html, url, label, sampleId = null) {
     $("wb-timing-top").textContent = `${ms.toFixed(2)} ms`;
     renderMetadata();
     renderCanvas();
+  } catch (err) {
+    setNotice(err.message || String(err), true);
+  }
+}
+
+async function selectSample(sample) {
+  try {
+    const html = await loadSampleHtml(sample);
+    await runExtraction(html, sample.url, sample.label, sample.id);
   } catch (err) {
     setNotice(err.message || String(err), true);
   }
@@ -576,10 +586,10 @@ $("sample-pills").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-sample]");
   if (!btn) return;
   const s = SAMPLES.find((x) => x.id === btn.dataset.sample);
-  if (s) runExtraction(s.html, s.url, s.label, s.id);
+  if (s) selectSample(s);
 });
 
-// Metadata click -> scroll to highlighted box
+// Metadata click -> scroll & highlight inside whichever tab is active
 $("meta-list").addEventListener("click", (e) => {
   const card = e.target.closest("[data-meta-field]");
   if (!card) return;
@@ -670,10 +680,10 @@ wb.addEventListener("drop", (e) => {
 
 // Boot (warm up JIT once so initial timing reflects steady-state extraction, excluding network)
 renderBenchmarks();
-init("./tiny.bin")
-  .then(async () => {
-    await extract(SAMPLES[0].html, { url: SAMPLES[0].url, trace: true });
-    await runExtraction(SAMPLES[0].html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id);
+Promise.all([init("./tiny.bin"), loadSampleHtml(SAMPLES[0])])
+  .then(async ([, html]) => {
+    await extract(html, { url: SAMPLES[0].url, trace: true });
+    await runExtraction(html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id);
   })
   .catch((err) => {
     setNotice("Failed to load model: " + err.message, true);
