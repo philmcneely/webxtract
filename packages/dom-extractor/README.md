@@ -19,13 +19,13 @@ The result is a tiny machine learning model that extracts titles, authors, publi
 ## Installation
 
 ```sh
-npm install @taehnkim/webxtract
+npm install webxtract
 ```
 
 ## Quick start
 
 ```js
-import { extract } from '@taehnkim/webxtract'
+import { extract } from 'webxtract'
 
 const url = 'https://go.dev/blog/maps'
 const html = await fetch(url).then(r => r.text())
@@ -88,7 +88,7 @@ No CSS selectors or site-specific configuration required.
 ## Extracting multiple articles
 
 ```js
-import { extractMany } from '@taehnkim/webxtract'
+import { extractMany } from 'webxtract'
 
 const batch = await extractMany(htmlPages)
 
