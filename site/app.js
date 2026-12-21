@@ -2,38 +2,6 @@ import { extract, init } from "./webxtract.browser.mjs";
 
 const $ = (id) => document.getElementById(id);
 
-const SAMPLES = [
-  {
-    id: "deliveroo",
-    label: "deliveroo.engineering",
-    file: "./samples/deliveroo-eng.html",
-    url: "https://deliveroo.engineering/2026/02/16/demystifying-ai-agents.html",
-  },
-  {
-    id: "rand",
-    label: "rand.org",
-    file: "./samples/rand-policy.html",
-    url: "https://www.rand.org/pubs/commentary/2026/12/regulation-tightened-and-gun-deaths-fell-now-rules.html",
-  },
-  {
-    id: "robinsloan",
-    label: "robinsloan.com",
-    file: "./samples/robinsloan-essay.html",
-    url: "https://www.robinsloan.com/lab/pretraining-filtering/",
-  },
-];
-
-const sampleHtmlCache = new Map();
-
-async function loadSampleHtml(sample) {
-  if (sampleHtmlCache.has(sample.id)) return sampleHtmlCache.get(sample.id);
-  const res = await fetch(sample.file);
-  if (!res.ok) throw Error(`Failed to load sample ${sample.label}`);
-  const html = await res.text();
-  sampleHtmlCache.set(sample.id, html);
-  return html;
-}
-
 const ENG_ROWS = [
   { name: "webxtract", featured: true, all4: 80.0, title: 97.3, author: 90.0, date: 96.0, body: 94.7 },
   { name: "JEV", all4: 74.7, title: 96.7, author: 87.3, date: 88.0, body: 98.0 },
@@ -116,19 +84,6 @@ let showBreakdown = false;
 let speedKey = "med";
 let sizeKey = "kb";
 
-let current = {
-  label: SAMPLES[0].label,
-  url: SAMPLES[0].url,
-  html: "",
-  result: null,
-  ms: 0,
-  jsRequired: null,
-};
-let activeView = "highlighted";
-let showDiscarded = false;
-let activeField = null;
-let fieldCursor = {};
-
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;",
@@ -137,114 +92,6 @@ function esc(s) {
     '"': "&quot;",
     "'": "&#39;",
   }[c]));
-}
-
-function highlightJsonValue(val, indent = "  ") {
-  const raw = JSON.stringify(val, null, 2);
-  const indented = raw
-    .split("\n")
-    .map((line, i) => (i === 0 ? line : indent + line))
-    .join("\n");
-  return esc(indented).replace(
-    /(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
-    (match, str, colon, boolNull) => {
-      if (str) {
-        return colon
-          ? `<span class="jk">${str}</span>${colon}`
-          : `<span class="js">${str}</span>`;
-      }
-      if (boolNull) return `<span class="jb">${boolNull}</span>`;
-      return `<span class="jn">${match}</span>`;
-    },
-  );
-}
-
-const JSON_KEY_TO_FIELD = {
-  title: "title",
-  authors: "author",
-  publishedAt: "date",
-  bodyText: "body",
-};
-
-function renderHighlightedJson(obj) {
-  const entries = Object.entries(obj);
-  const lines = entries.map(([k, v], i) => {
-    const comma = i < entries.length - 1 ? "," : "";
-    const f = JSON_KEY_TO_FIELD[k];
-    const lineHtml = `<span class="jk">&quot;${esc(k)}&quot;</span>: ${highlightJsonValue(v, "  ")}${comma}`;
-    if (f) {
-      const focused = activeField === f ? " focused-inline" : "";
-      return `  <span class="json-field${focused}" id="json-field-${f}">${lineHtml}</span>`;
-    }
-    return `  ${lineHtml}`;
-  });
-  return `{\n${lines.join("\n")}\n}`;
-}
-
-function renderRawHtmlWithHighlight(html, fieldKey) {
-  if (!fieldKey || !current.result) return esc(html);
-  const r = current.result;
-  let needle = null;
-  if (fieldKey === "title") needle = r.title;
-  else if (fieldKey === "author") needle = r.authors?.[0];
-  else if (fieldKey === "date") needle = r.publishedAtRaw || r.publishedAt;
-  else if (fieldKey === "body") needle = (r.bodyText || "").split(/\n+/)[0]?.slice(0, 60);
-
-  if (!needle || needle.length < 3) return esc(html);
-  const idx = html.toLowerCase().indexOf(needle.toLowerCase());
-  if (idx < 0) return esc(html);
-  return (
-    esc(html.slice(0, idx)) +
-    `<mark class="raw-hit" id="raw-hit">${esc(html.slice(idx, idx + needle.length))}</mark>` +
-    esc(html.slice(idx + needle.length))
-  );
-}
-
-function pct(v) {
-  if (v == null || !Number.isFinite(v)) return "";
-  return `${Math.round(v * 100)}%`;
-}
-
-function wordCount(s) {
-  return (s || "").trim().split(/\s+/).filter(Boolean).length;
-}
-
-function detectJsRequired(html, res) {
-  const blocks = res.trace?.blocks || [];
-  const totalWords = blocks.reduce((n, b) => n + wordCount(b.text), 0);
-  const hasScripts = /<script\b/i.test(html);
-  const stripped = html.replace(/<script[\s\S]*?<\/script>/gi, "");
-  const hasJsGateText =
-    /(?:enable|turn on|requires?)\s+javascript|javascript\s+(?:is\s+required|must\s+be\s+enabled)|please\s+enable\s+cookies|checking\s+your\s+browser|just\s+a\s+moment/i.test(
-      stripped,
-    );
-  const hasEmptySpaShell =
-    hasScripts &&
-    (blocks.length <= 2 || totalWords < 30) &&
-    (/<div\s+id=["'][^"']+["'][^>]*>\s*<\/div>/i.test(html) ||
-      /<noscript\b/i.test(html) ||
-      /<script[^>]+type=["']module["']/i.test(html));
-
-  if (!res.isArticle && (hasEmptySpaShell || (hasJsGateText && totalWords < 80))) {
-    return {
-      short: "This site requires JavaScript to render its content. webxtract parses raw HTML without running scripts.",
-      detail: `Only ${blocks.length} visible text block${blocks.length === 1 ? "" : "s"} (${totalWords} words) were found in the raw HTML. Try a server-rendered URL, or paste rendered HTML from DevTools (Elements → Copy outerHTML).`,
-    };
-  }
-  return null;
-}
-
-function setNotice(msg, isError = false) {
-  const el = $("wb-notice");
-  if (!msg) {
-    el.hidden = true;
-    el.textContent = "";
-    el.classList.remove("error");
-    return;
-  }
-  el.textContent = msg;
-  el.classList.toggle("error", isError);
-  el.hidden = false;
 }
 
 function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, higherIsBetter, fmtVal, fmtDelta }) {
@@ -412,255 +259,6 @@ function renderBenchmarks() {
   });
 }
 
-function renderSamplePills(selectedId) {
-  $("sample-pills").innerHTML = SAMPLES.map(
-    (s) => `
-    <button class="sample-pill ${s.id === selectedId ? "active" : ""}" data-sample="${s.id}">
-      ${esc(s.label)}
-    </button>`,
-  ).join("");
-}
-
-function renderMetadata() {
-  const r = current.result;
-  if (!r) return;
-  const fb = r.trace?.fieldBlocks || { title: [], author: [], date: [], body: [] };
-  const cards = [
-    {
-      key: "title",
-      label: "title",
-      value: r.title,
-      conf: pct(r.titleConfidence),
-      sub: fb.title.length ? `block #${fb.title[0]}` : r.title ? "from page metadata" : "",
-    },
-    {
-      key: "author",
-      label: "authors",
-      value: r.authors?.length ? r.authors.join(", ") : null,
-      conf: pct(r.bylineConfidence),
-      sub: fb.author.length
-        ? `${fb.author.length} match${fb.author.length > 1 ? "es" : ""}`
-        : r.authors?.length
-          ? "from metadata"
-          : "",
-    },
-    {
-      key: "date",
-      label: "published",
-      value: r.publishedAt,
-      conf: pct(r.publishedAtConfidence),
-      sub: fb.date.length ? `block #${fb.date[0]}` : r.publishedAt ? "from metadata" : "",
-    },
-    {
-      key: "body",
-      label: "body",
-      value: r.bodyText ? `${wordCount(r.bodyText).toLocaleString()} words` : null,
-      conf: pct(r.bodyConfidence),
-      sub: fb.body.length ? `${fb.body.length} blocks` : "",
-    },
-  ];
-
-  const statusHtml = r.isArticle
-    ? ""
-    : `<div class="meta-card"><div class="meta-card-top"><span class="tag discarded">non-article</span><span class="muted tabular">${pct(r.isArticleConfidence)}</span></div><div class="meta-val empty">Non-article page</div></div>`;
-
-  $("meta-list").innerHTML =
-    statusHtml +
-    cards
-      .map(
-        (c) => `
-      <button class="meta-card ${activeField === c.key ? "active" : ""}" data-meta-field="${c.key}">
-        <div class="meta-card-top">
-          <span class="tag ${c.key}">${c.label}</span>
-          <span class="muted tabular">${c.conf}</span>
-        </div>
-        <div class="meta-val ${c.value ? "" : "empty"}">${esc(c.value || "None")}</div>
-        ${c.sub ? `<div class="meta-sub">${esc(c.sub)}</div>` : ""}
-      </button>`,
-      )
-      .join("");
-}
-
-function renderCanvas() {
-  const r = current.result;
-  const canvas = $("doc-canvas");
-  if (!r) return;
-
-  for (const btn of $("view-tabs").children) {
-    const on = btn.dataset.view === activeView;
-    btn.classList.toggle("active", on);
-    btn.setAttribute("aria-selected", String(on));
-  }
-
-  const origLink = $("see-original-link");
-  if (/^https?:\/\/\S+/i.test(current.url || "")) {
-    origLink.href = current.url;
-    origLink.hidden = false;
-  } else {
-    origLink.removeAttribute("href");
-    origLink.hidden = true;
-  }
-
-  const toggleBtn = $("toggle-discarded");
-  toggleBtn.hidden = activeView !== "highlighted";
-  toggleBtn.textContent = showDiscarded ? "hide discarded" : "show discarded";
-  toggleBtn.setAttribute("aria-pressed", String(showDiscarded));
-
-  if (activeView === "json") {
-    const { trace: _, ...cleanJson } = r;
-    canvas.innerHTML = `<pre class="raw-pre">${renderHighlightedJson(cleanJson)}</pre>`;
-    return;
-  }
-
-  if (activeView === "html") {
-    canvas.innerHTML = `<pre class="raw-pre">${renderRawHtmlWithHighlight(current.html, activeField)}</pre>`;
-    return;
-  }
-
-  if (activeView === "clean") {
-    if (!r.isArticle) {
-      canvas.innerHTML = `<p class="muted">Non-article page — no article text extracted.</p>`;
-      return;
-    }
-    const paras = (r.bodyText || "")
-      .split(/\n{2,}/)
-      .filter(Boolean)
-      .map((p) => `<p>${esc(p)}</p>`)
-      .join("");
-    const auText = r.authors?.length ? r.authors.join(", ") : "None";
-    const dtText = r.publishedAt || "None";
-    canvas.innerHTML = `
-      <article class="clean-article">
-        <h3 id="clean-title" class="${activeField === "title" ? "focused-inline" : ""}">${esc(r.title || "None")}</h3>
-        <div class="clean-byline">
-          <span id="clean-author" class="${activeField === "author" ? "focused-inline" : ""}">${esc(auText)}</span>
-          <span aria-hidden="true">·</span>
-          <span id="clean-date" class="${activeField === "date" ? "focused-inline" : ""}">${esc(dtText)}</span>
-        </div>
-        <div id="clean-body" class="clean-body ${activeField === "body" ? "focused-inline" : ""}">${paras || '<p class="muted">None</p>'}</div>
-      </article>`;
-    return;
-  }
-
-  // Default: Highlighted document boxes (discarded hidden unless toggled on)
-  const allBlocks = r.trace?.blocks || [];
-  const blocks = showDiscarded ? allBlocks : allBlocks.filter((b) => b.fields.length > 0);
-  canvas.innerHTML = `<div class="doc-blocks">${blocks
-    .map((b) => {
-      const kept = b.fields.length > 0;
-      const primary = b.fields[0] || "discarded";
-      const fieldClasses = b.fields.map((f) => `f-${f}`).join(" ");
-      const tags = kept
-        ? b.fields.map((f) => `<span class="tag ${f}">${f}</span>`).join("")
-        : `<span class="tag discarded">discarded</span>`;
-      return `
-        <div class="doc-block ${kept ? "kept " + fieldClasses : "discarded"}" id="block-${b.id}" data-block-fields="${b.fields.join(",")}" data-primary-field="${primary}">
-          <div class="block-meta">
-            ${tags}
-            <span>&lt;${esc(b.tag)}&gt; #${b.id}</span>
-            ${kept && b.fields.includes("body") ? `<span class="tabular">p=${b.bodyScore.toFixed(2)}</span>` : ""}
-          </div>
-          <p class="block-text">${esc(b.text)}</p>
-        </div>`;
-    })
-    .join("")}</div>`;
-}
-
-function jumpToField(fieldKey) {
-  activeField = fieldKey;
-  renderMetadata();
-
-  if (activeView === "highlighted") {
-    const ids = current.result?.trace?.fieldBlocks?.[fieldKey] || [];
-    const canvas = $("doc-canvas");
-    canvas.querySelectorAll(".doc-block.focused").forEach((el) => el.classList.remove("focused"));
-    if (!ids.length) return;
-    const idx = (fieldCursor[fieldKey] || 0) % ids.length;
-    fieldCursor[fieldKey] = idx + 1;
-    const target = document.getElementById(`block-${ids[idx]}`);
-    if (target) {
-      target.classList.add("focused");
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    return;
-  }
-
-  if (activeView === "json") {
-    renderCanvas();
-    const target = document.getElementById(`json-field-${fieldKey}`);
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-
-  if (activeView === "clean") {
-    renderCanvas();
-    const target = document.getElementById(`clean-${fieldKey}`);
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
-  }
-
-  if (activeView === "html") {
-    renderCanvas();
-    const target = document.getElementById("raw-hit");
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-}
-
-async function runExtraction(html, url, label, sampleId = null) {
-  setNotice("");
-  renderSamplePills(sampleId);
-  try {
-    await init("./tiny.bin");
-    const t0 = performance.now();
-    const res = await extract(html, { url: url || null, trace: true });
-    const ms = performance.now() - t0;
-    const jsRequired = detectJsRequired(html, res);
-    current = { label, url: url || "", html, result: res, ms, jsRequired };
-    activeField = null;
-    fieldCursor = {};
-    $("wb-timing-top").textContent = `${ms.toFixed(2)} ms`;
-    if (jsRequired) {
-      setNotice(jsRequired.short, true);
-    }
-    renderMetadata();
-    renderCanvas();
-  } catch (err) {
-    setNotice(err.message || String(err), true);
-  }
-}
-
-async function selectSample(sample) {
-  try {
-    const html = await loadSampleHtml(sample);
-    await runExtraction(html, sample.url, sample.label, sample.id);
-  } catch (err) {
-    setNotice(err.message || String(err), true);
-  }
-}
-
-async function fetchAndExtractUrl(rawUrl) {
-  const trimmed = (rawUrl || "").trim();
-  if (!/^https?:\/\/\S+/i.test(trimmed)) {
-    setNotice("Enter a valid http(s) article URL.", true);
-    return;
-  }
-  $("fetch-url-btn").disabled = true;
-  setNotice(`Fetching ${trimmed}…`);
-  try {
-    const res = await fetch(`/api/fetch?url=${encodeURIComponent(trimmed)}`);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.html) {
-      throw Error(data.error || `Could not fetch URL (HTTP ${res.status}). Paste or upload HTML instead.`);
-    }
-    const host = new URL(data.url || trimmed).hostname.replace(/^www\./, "");
-    await runExtraction(data.html, data.url || trimmed, host, null);
-  } catch (err) {
-    setNotice(err.message || "Could not fetch URL. Try Paste HTML or Upload .html.", true);
-  } finally {
-    $("fetch-url-btn").disabled = false;
-  }
-}
-
 // Install copy
 $("copy-install").addEventListener("click", async () => {
   await navigator.clipboard.writeText("npm install webxtract").catch(() => {});
@@ -690,135 +288,187 @@ $("copy-code").addEventListener("click", async () => {
   setTimeout(() => ($("copy-code").textContent = "copy"), 1200);
 });
 
-// URL auto-fetch on paste, Enter, or click
-$("fetch-url-input").addEventListener("paste", (e) => {
-  const pasted = (e.clipboardData?.getData("text") || "").trim();
-  if (/^https?:\/\/\S+/i.test(pasted)) {
-    setTimeout(() => fetchAndExtractUrl(pasted), 0);
-  }
-});
-
-$("fetch-url-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    fetchAndExtractUrl($("fetch-url-input").value);
-  }
-});
-
-$("fetch-url-btn").addEventListener("click", () => {
-  fetchAndExtractUrl($("fetch-url-input").value);
-});
-
-// Sample clicks
-$("sample-pills").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-sample]");
-  if (!btn) return;
-  const s = SAMPLES.find((x) => x.id === btn.dataset.sample);
-  if (s) selectSample(s);
-});
-
-// Metadata click -> scroll & highlight inside whichever tab is active
-$("meta-list").addEventListener("click", (e) => {
-  const card = e.target.closest("[data-meta-field]");
-  if (!card) return;
-  jumpToField(card.dataset.metaField);
-});
-
-// Document box click -> highlight metadata card
-$("doc-canvas").addEventListener("click", (e) => {
-  const block = e.target.closest(".doc-block.kept");
-  if (!block) return;
-  const primary = block.dataset.primaryField;
-  if (!primary || primary === "discarded") return;
-  activeField = primary;
-  renderMetadata();
-  $("doc-canvas").querySelectorAll(".doc-block.focused").forEach((el) => el.classList.remove("focused"));
-  block.classList.add("focused");
-});
-
-// View tabs
-$("view-tabs").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-view]");
-  if (!btn) return;
-  activeView = btn.dataset.view;
-  renderCanvas();
-});
-
-// Toggle discarded blocks in highlighted view
-$("toggle-discarded").addEventListener("click", () => {
-  showDiscarded = !showDiscarded;
-  renderCanvas();
-});
-
-// Paste drawer
-$("toggle-paste").addEventListener("click", () => {
-  const open = $("paste-drawer").hidden;
-  $("paste-drawer").hidden = !open;
-  $("toggle-paste").setAttribute("aria-expanded", String(open));
-  if (open) $("html-input").focus();
-});
-
-$("close-paste").addEventListener("click", () => {
-  $("paste-drawer").hidden = true;
-  $("toggle-paste").setAttribute("aria-expanded", "false");
-});
-
-$("run-paste").addEventListener("click", () => {
-  const html = $("html-input").value;
-  const url = $("url-input").value.trim();
-  if (!html.trim()) {
-    setNotice("Paste an HTML document first.", true);
-    return;
-  }
-  $("paste-drawer").hidden = true;
-  $("toggle-paste").setAttribute("aria-expanded", "false");
-  runExtraction(html, url, "pasted.html", null);
-});
-
-// File upload
-async function handleFile(file) {
-  if (!file) return;
-  if (file.size > 10 * 1024 * 1024) {
-    setNotice("File exceeds the 10 MB limit.", true);
-    return;
-  }
-  const html = await file.text();
-  $("html-input").value = html;
-  $("paste-drawer").hidden = true;
-  runExtraction(html, $("url-input").value.trim(), file.name, null);
-}
-
-$("file-input").addEventListener("change", (e) => {
-  handleFile(e.target.files?.[0]);
-  e.target.value = "";
-});
-
-// Drag and drop .html onto workbench
-const wb = $("workbench");
-wb.addEventListener("dragover", (e) => {
-  e.preventDefault();
-  wb.classList.add("dragover");
-});
-wb.addEventListener("dragleave", () => wb.classList.remove("dragover"));
-wb.addEventListener("drop", (e) => {
-  e.preventDefault();
-  wb.classList.remove("dragover");
-  handleFile(e.dataTransfer?.files?.[0]);
-});
-
 // Breakdown toggle
 $("toggle-breakdown").addEventListener("click", () => {
   showBreakdown = !showBreakdown;
   renderBreakdown();
 });
 
-// Boot (warm up JIT once so initial timing reflects steady-state extraction, excluding network)
 renderBenchmarks();
-Promise.all([init("./tiny.bin"), loadSampleHtml(SAMPLES[0])])
-  .then(async ([, html]) => {
-    await extract(html, { url: SAMPLES[0].url, trace: true });
-    await runExtraction(html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id);
-  })
-  .catch((err) => {
-    setNotice("Failed to load model: " + err.message, true);
+
+// Live demo
+const demo = $("demo");
+const input = $("fetch-url-input");
+const clear = demo.querySelector(".wx-clear");
+const link = demo.querySelector(".wx-link");
+const original = demo.querySelector(".wx-original");
+const examples = [...demo.querySelectorAll("[data-url]")];
+const notice = demo.querySelector(".wx-alert");
+const statusText = demo.querySelector(".wx-time");
+const check = demo.querySelector(".wx-status svg");
+const toggle = demo.querySelector(".wx-toggle");
+const result = demo.querySelector(".wx-result");
+const json = $("demo-json");
+let pending;
+
+function articleUrl(value) {
+  if (!/^https?:\/\/\S+$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.hostname && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function updateInput() {
+  const url = articleUrl(input.value.trim());
+  if (url) link.href = url;
+  else link.removeAttribute("href");
+  clear.hidden = !input.value;
+  notice.hidden = true;
+  for (const example of examples) {
+    example.setAttribute("aria-pressed", String(input.value.trim() === example.dataset.url));
+  }
+}
+
+function formatDate(value) {
+  if (!value) return "No date listed";
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(value)) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-US", {
+    month: "long",
+    day: value.length === 10 ? "numeric" : undefined,
+    year: "numeric",
+    timeZone: "UTC",
   });
+}
+
+function renderArticle({ title, authors, publishedAt, bodyText }) {
+  demo.querySelector("h2").textContent = title || "Untitled";
+  demo.querySelector(".wx-author").textContent = authors?.join(", ") || "No byline";
+  demo.querySelector(".wx-date").textContent = formatDate(publishedAt);
+  const paragraphs = (bodyText || "No article text found.").split(/\n{2,}/).filter(Boolean);
+  demo.querySelector(".wx-body").replaceChildren(...paragraphs.map((text) => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }));
+
+  // Show the same four fields, using the public API's property names.
+  const raw = JSON.stringify({ title, authors, publishedAt, bodyText }, null, 2);
+  json.innerHTML = esc(raw).replace(/^  (&quot;\w+&quot;):/gm, "  <span>$1</span>:");
+  result.scrollTop = 0;
+  result.hidden = toggle.hidden = false;
+}
+
+async function loadPage(raw, file, signal) {
+  if (file) {
+    const response = await fetch(file, { signal });
+    if (!response.ok) throw Error("Could not load the sample article.");
+    return { url: raw, html: await response.text() };
+  }
+  if (!articleUrl(raw)) {
+    throw Error("Enter an article URL starting with https:// or http://.");
+  }
+  const response = await fetch("/api/fetch?url=" + encodeURIComponent(raw), { signal });
+  const page = await response.json().catch(() => null);
+  if (!response.ok || !page?.html) {
+    throw Error(page?.error || "Could not load this article. Try another URL.");
+  }
+  return { url: articleUrl(page.url) || raw, html: page.html };
+}
+
+async function runDemo(example, warmUp = false) {
+  pending?.abort();
+  pending = new AbortController();
+  const { signal } = pending;
+  if (example) input.value = example.dataset.url;
+  updateInput();
+  const file = example?.dataset.file;
+  $("fetch-url-btn").disabled = true;
+  check.setAttribute("hidden", "");
+  statusText.textContent = file ? "Loading example…" : "Fetching article…";
+  result.setAttribute("aria-busy", "true");
+  result.hidden = false;
+  toggle.hidden = original.hidden = true;
+  try {
+    const [{ url, html }] = await Promise.all([
+      loadPage(input.value.trim(), file, signal),
+      init("./tiny.bin"),
+    ]);
+    if (signal.aborted) return;
+    statusText.textContent = "Extracting…";
+    // Preserve the demo's steady-state timing on first load.
+    if (warmUp) await extract(html, { url });
+    if (signal.aborted) return;
+    const start = performance.now();
+    const article = await extract(html, { url });
+    const ms = performance.now() - start;
+    if (signal.aborted) return;
+    if (!article.isArticle && !article.bodyText) {
+      throw Error("No article found. This page may require JavaScript or a sign-in.");
+    }
+    renderArticle(article);
+    original.href = url;
+    original.hidden = false;
+    check.removeAttribute("hidden");
+    statusText.textContent = "Extracted in " + ms.toFixed(1) + " ms";
+  } catch (err) {
+    if (signal.aborted) return;
+    result.hidden = true;
+    statusText.textContent = "No result";
+    notice.textContent = err.message || "Could not extract this article.";
+    notice.hidden = false;
+  } finally {
+    if (!signal.aborted) {
+      result.setAttribute("aria-busy", "false");
+      $("fetch-url-btn").disabled = false;
+      pending = null;
+    }
+  }
+}
+
+input.addEventListener("focus", () => input.select());
+function onEdit() {
+  if (pending) {
+    pending.abort();
+    pending = null;
+    $("fetch-url-btn").disabled = false;
+    result.setAttribute("aria-busy", "false");
+    result.hidden = true;
+    statusText.textContent = "Ready";
+  }
+  updateInput();
+}
+input.addEventListener("input", onEdit);
+input.addEventListener("paste", (event) => {
+  const pasted = event.clipboardData?.getData("text/plain").trim();
+  if (!articleUrl(pasted)) return;
+  // A pasted article replaces the entire field, even with the caret inside a sample URL.
+  event.preventDefault();
+  input.value = pasted;
+  runDemo();
+});
+clear.addEventListener("click", () => {
+  input.value = "";
+  onEdit();
+  input.focus();
+});
+demo.querySelector("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  runDemo();
+});
+for (const example of examples) {
+  example.addEventListener("click", () => runDemo(example));
+}
+toggle.addEventListener("click", () => {
+  json.hidden = !json.hidden;
+  result.querySelector("dl").hidden = !json.hidden;
+  toggle.querySelector("span").textContent = json.hidden ? "View JSON" : "View article";
+  toggle.setAttribute("aria-expanded", String(!json.hidden));
+  result.scrollTop = 0;
+});
+
+runDemo(examples[0], true);
