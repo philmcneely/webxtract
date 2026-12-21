@@ -1,0 +1,13 @@
+[project]
+name = "webxtract"
+version = "0.0.0"
+description = "Python reference implementation and training tools for Webxtract"
+requires-python = ">=3.12"
+dependencies = ["numpy>=1.26", "beautifulsoup4>=4.12", "lxml>=5"]
+
+[project.optional-dependencies]
+train = ["torch>=2.3", "scikit-learn>=1.6"]
+test = ["pytest>=8"]
+
+[tool.uv]
+package = false

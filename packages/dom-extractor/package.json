@@ -1,0 +1,18 @@
+{
+  "name": "webxtract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Extract article fields from raw HTML",
+  "engines": {"node": ">=20"},
+  "exports": {
+    ".": {"types":"./dist/index.d.ts","import":"./dist/index.js"},
+    "./schema.json": "./schema.json"
+  },
+  "files": ["dist", "schema.json"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/v2-semantic.test.js"
+  },
+  "devDependencies": {"esbuild":"0.25.12","htmlparser2":"10.1.0","entities":"7.0.1"}
+}
