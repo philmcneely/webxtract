@@ -137,8 +137,13 @@ button, input, textarea {
 }
 
 .subtitle {
-  margin: 0 0 1.25rem;
+  margin: 0 0 0.75rem;
   color: var(--ink);
+}
+
+.subtitle-secondary {
+  margin: 0 0 1.4rem;
+  color: var(--muted);
 }
 
 .dotted-link {
@@ -460,7 +465,7 @@ button, input, textarea {
 }
 
 .wb-notice {
-  padding: 0.45rem 1rem;
+  padding: 0.5rem 1rem;
   font-size: 12px;
   border-bottom: 1px dashed var(--line);
   background: var(--paper-raised);
@@ -468,7 +473,43 @@ button, input, textarea {
 }
 
 .wb-notice.error {
-  color: #dc224d;
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.06);
+  border-bottom-color: rgba(220, 38, 38, 0.35);
+  font-weight: 500;
+}
+
+.js-error-card {
+  border: 1px dashed #dc2626;
+  background: rgba(220, 38, 38, 0.05);
+  padding: 0.95rem 1.1rem;
+  max-width: 62ch;
+}
+
+.js-error-card .js-error-title {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b91c1c;
+  border: 1px solid #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+  padding: 1px 6px;
+  margin-bottom: 0.55rem;
+}
+
+.js-error-card p {
+  margin: 0 0 0.45rem;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #991b1b;
+}
+
+.js-error-card p:last-child {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* Paste drawer */
@@ -1017,6 +1058,17 @@ button, input, textarea {
   margin: 0 0 1.25rem;
   font-size: 13px;
   color: var(--ink);
+}
+
+.arch-diagram {
+  margin: 0 0 1.25rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px dashed var(--line);
+  background: var(--paper-raised);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-strong);
+  overflow-x: auto;
 }
 
 .how-grid {

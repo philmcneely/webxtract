@@ -88,6 +88,7 @@ let current = {
   html: "",
   result: null,
   ms: 0,
+  jsRequired: null,
 };
 let activeView = "highlighted";
 let showDiscarded = false;
@@ -172,6 +173,31 @@ function pct(v) {
 
 function wordCount(s) {
   return (s || "").trim().split(/\s+/).filter(Boolean).length;
+}
+
+function detectJsRequired(html, res) {
+  const blocks = res.trace?.blocks || [];
+  const totalWords = blocks.reduce((n, b) => n + wordCount(b.text), 0);
+  const hasScripts = /<script\b/i.test(html);
+  const stripped = html.replace(/<script[\s\S]*?<\/script>/gi, "");
+  const hasJsGateText =
+    /(?:enable|turn on|requires?)\s+javascript|javascript\s+(?:is\s+required|must\s+be\s+enabled)|please\s+enable\s+cookies|checking\s+your\s+browser|just\s+a\s+moment/i.test(
+      stripped,
+    );
+  const hasEmptySpaShell =
+    hasScripts &&
+    (blocks.length <= 2 || totalWords < 30) &&
+    (/<div\s+id=["'][^"']+["'][^>]*>\s*<\/div>/i.test(html) ||
+      /<noscript\b/i.test(html) ||
+      /<script[^>]+type=["']module["']/i.test(html));
+
+  if (!res.isArticle && (hasEmptySpaShell || (hasJsGateText && totalWords < 80))) {
+    return {
+      short: "This site requires JavaScript to render its content. webxtract parses raw HTML without running scripts.",
+      detail: `Only ${blocks.length} visible text block${blocks.length === 1 ? "" : "s"} (${totalWords} words) were found in the raw HTML. Try a server-rendered URL, or paste rendered HTML from DevTools (Elements → Copy outerHTML).`,
+    };
+  }
+  return null;
 }
 
 function setNotice(msg, isError = false) {
@@ -394,6 +420,10 @@ function renderCanvas() {
   }
 
   if (activeView === "clean") {
+    if (current.jsRequired) {
+      canvas.innerHTML = `<div class="js-error-card"><div class="js-error-title">JavaScript required</div><p>${esc(current.jsRequired.short)}</p><p>${esc(current.jsRequired.detail)}</p></div>`;
+      return;
+    }
     if (!r.isArticle) {
       canvas.innerHTML = `<p class="muted">Non-article page — no article text extracted.</p>`;
       return;
@@ -419,6 +449,10 @@ function renderCanvas() {
   }
 
   // Default: Highlighted document boxes (discarded hidden unless toggled on)
+  if (current.jsRequired && !showDiscarded) {
+    canvas.innerHTML = `<div class="js-error-card"><div class="js-error-title">JavaScript required</div><p>${esc(current.jsRequired.short)}</p><p>${esc(current.jsRequired.detail)}</p></div>`;
+    return;
+  }
   const allBlocks = r.trace?.blocks || [];
   const blocks = showDiscarded ? allBlocks : allBlocks.filter((b) => b.fields.length > 0);
   canvas.innerHTML = `<div class="doc-blocks">${blocks
@@ -490,10 +524,14 @@ async function runExtraction(html, url, label, sampleId = null) {
     const t0 = performance.now();
     const res = await extract(html, { url: url || null, trace: true });
     const ms = performance.now() - t0;
-    current = { label, url: url || "", html, result: res, ms };
+    const jsRequired = detectJsRequired(html, res);
+    current = { label, url: url || "", html, result: res, ms, jsRequired };
     activeField = null;
     fieldCursor = {};
     $("wb-timing-top").textContent = `${ms.toFixed(2)} ms`;
+    if (jsRequired) {
+      setNotice(jsRequired.short, true);
+    }
     renderMetadata();
     renderCanvas();
   } catch (err) {
