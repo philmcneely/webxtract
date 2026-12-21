@@ -10,4 +10,14 @@ train = ["torch>=2.3", "scikit-learn>=1.6"]
 test = ["pytest>=8"]
 
 [tool.uv]
-package = false
+package = true
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["webxtract*", "eng_universe*"]
+
+[tool.setuptools]
+include-package-data = false

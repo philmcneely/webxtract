@@ -1,10 +1,10 @@
 # Tiny v8
 
-This experimental Node extractor takes an HTML string and an optional URL for context. It never fetches the page. The URL helps disambiguate dates and titles. Use the two locally built files together.
+This experimental Node extractor takes an HTML string and an optional URL for context. It never fetches the page. The URL helps disambiguate dates and titles. Use index.mjs and the two locally built files together.
 
 ```js
-import { extractV2 } from './tiny.mjs'
-const article = await extractV2(html, { url })
+import { extract } from './index.mjs'
+const article = await extract(html, { url })
 const { title, authors, publishedAt, bodyText, authorPresence } = article
 ```
 

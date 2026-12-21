@@ -325,7 +325,8 @@ def test_packed_gbdt_exact_sklearn_parity() -> None:
 
 
 def test_default_production_bundle_v2_end_to_end() -> None:
-    from eng_universe.extraction import DEFAULT_V2_BUNDLE, extract_v2
+    from eng_universe.extraction.v2.runtime import DEFAULT_V2_BUNDLE
+    from webxtract import extract
 
     if not DEFAULT_V2_BUNDLE.exists():
         import pytest
@@ -368,7 +369,7 @@ def test_default_production_bundle_v2_end_to_end() -> None:
         <footer>Copyright 2026 Acme Corp. All rights reserved.</footer>
       </body>
     </html>"""
-    res = extract_v2(article_html, url="https://acme.dev/blog/scaling-distributed-queues")
+    res = extract(article_html, url="https://acme.dev/blog/scaling-distributed-queues")
     assert res.is_article is True
     assert res.title == "Scaling Distributed Queues"
     assert res.published_at == "2026-04-15"
@@ -383,7 +384,7 @@ def test_default_production_bundle_v2_end_to_end() -> None:
         '<div class="author-card"><a href="/authors/ada-lovelace">Ada Lovelace</a><span>Staff Engineer</span></div>\n                <div class="author-card"><a href="/authors/grace-hopper">Grace Hopper</a><span>Principal Architect</span></div>',
         '<p class="byline">By Ada Lovelace, Grace Hopper, and Alan Turing</p>',
     )
-    res_comma = extract_v2(comma_html, url="https://acme.dev/blog/scaling-distributed-queues")
+    res_comma = extract(comma_html, url="https://acme.dev/blog/scaling-distributed-queues")
     assert res_comma.is_article is True
     assert set(res_comma.authors) == {"Ada Lovelace", "Grace Hopper", "Alan Turing"}
 
@@ -407,7 +408,7 @@ def test_default_production_bundle_v2_end_to_end() -> None:
         </main>
       </body>
     </html>"""
-    res_list = extract_v2(listing_html, url="https://acme.dev/blog/")
+    res_list = extract(listing_html, url="https://acme.dev/blog/")
     assert res_list.is_article is False
     assert res_list.title is None
     assert res_list.authors == []

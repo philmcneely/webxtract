@@ -25,7 +25,7 @@ Generate the training directory from scratch on each run. The classifier uses ho
 
 ## Evaluation
 
-Use locally built checkpoints in this directory and the sibling v2-tiny and v2-tiny-v5 directories. Keep benchmarks/reference.json local. Each reference includes id, url, site, sha256 of decompressed HTML, title, authors and day. The public archive supplies body text. The comparison uses five warm passes with rotating order, one per runtime. Raw predictions are local only.
+Use locally built checkpoints in this directory and the sibling original Tiny and Tiny v5 directories. Keep benchmarks/reference.json local. Each reference includes id, url, site, sha256 of decompressed HTML, title, authors and day. The public archive supplies body text. The comparison uses five warm passes with rotating order, one per runtime. Raw predictions are local only.
 
 ```sh
 npm install --no-save @mozilla/readability@0.6.0 linkedom@0.18.13 jsdom@26.1.0

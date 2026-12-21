@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extract, extractV2 } from "../src/index.js";
+import { extract, extractMany } from "../src/index.js";
 
 test("V2 extracts multiple authors across separate DOM divs and suppresses sidebar noise", async () => {
   const html = `<!doctype html>
@@ -39,7 +39,7 @@ test("V2 extracts multiple authors across separate DOM divs and suppresses sideb
     </body>
   </html>`;
 
-  const res = await extractV2(html, { url: "https://acme.dev/blog/scaling-distributed-queues" });
+  const res = await extract(html, { url: "https://acme.dev/blog/scaling-distributed-queues" });
   assert.equal(res.isArticle, true);
   assert.equal(res.title, "Scaling Distributed Queues");
   assert.equal(res.publishedAt, "2026-04-15");
@@ -94,10 +94,19 @@ test("V2 classifies blog index / listing pages as non-articles", async () => {
       </main>
     </body>
   </html>`;
-  const res = await extractV2(html, { url: "https://acme.dev/blog/" });
+  const res = await extract(html, { url: "https://acme.dev/blog/" });
   assert.equal(res.isArticle, false);
   assert.equal(res.title, null);
   assert.deepEqual(res.authors, []);
   assert.equal(res.publishedAt, null);
   assert.equal(res.bodyText, null);
+});
+
+test("batch exposes the same article fields and isolates errors", async () => {
+  const html = "<html><body><p>Example</p></body></html>";
+  const { modelVersion, ...expected } = await extract(html);
+  const batch = await extractMany([html, ""]);
+  assert.equal(batch.modelVersion, modelVersion);
+  assert.deepEqual(batch.results[0].result, expected);
+  assert.equal(batch.results[1].status, "error");
 });

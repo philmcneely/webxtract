@@ -1,1 +1,4 @@
-from .v2 import DEFAULT_V2_BUNDLE, ExtractedArticle, V2Extractor, extract_v2
+"""Public extraction interface."""
+from .v2 import ExtractedArticle, extract_v2 as extract
+
+__all__ = ["extract", "ExtractedArticle"]

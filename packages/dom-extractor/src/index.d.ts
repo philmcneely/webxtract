@@ -38,12 +38,6 @@ export interface ExtractionResult {
     bodyBlockIds: number[];
     authorConfidences: number[];
   };
-}
-
-export interface V2ExtractionResult {
-  modelVersion: string;
-  isArticle: boolean;
-  isArticleConfidence: number;
   title: string | null;
   titleConfidence: number;
   authors: string[];
@@ -80,8 +74,3 @@ export class ExtractError extends Error {
 export const modelVersion: string;
 export function extract(html: string, options?: ExtractOptions): Promise<ExtractionResult>;
 export function extractMany(htmls: string[], options?: ExtractOptions): Promise<BatchResult>;
-export function extractV2(html: string, options?: ExtractOptions): Promise<V2ExtractionResult>;
-export function extractManyV2(
-  htmls: string[],
-  options?: ExtractOptions
-): Promise<BatchResult<Omit<V2ExtractionResult, "modelVersion">>>;

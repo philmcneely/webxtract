@@ -6,11 +6,11 @@ This is a development checkpoint. Tuning on observed failures can overfit page t
 
 ## Use locally
 
-From this directory, install the pinned development dependencies with npm install. Supply a compatible Tiny v5 tiny.bin and a local src/parameters.js from the training procedure. Run npm run build and npm test. Deploy tiny.mjs alongside tiny.bin. The runtime reads HTML strings and accepts an optional URL for context. It never fetches an input URL.
+From this directory, install the pinned development dependencies with npm install. Supply a compatible Tiny v5 tiny.bin and a local src/parameters.js from the training procedure. Run npm run build and npm test. Deploy index.mjs alongside tiny.mjs and tiny.bin. The runtime reads HTML strings and accepts an optional URL for context. It never fetches an input URL.
 
 ```js
-import { extractV2 } from './tiny.mjs'
-const result = await extractV2(html, { url })
+import { extract } from './index.mjs'
+const result = await extract(html, { url })
 ```
 
 The build prints combined raw, gzip level 9 and Brotli sizes. The gzip test uses a strict 100,000 byte limit on the two files compressed separately. Both deployment files contain learned parameters. They stay out of Git.

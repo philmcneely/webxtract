@@ -52,7 +52,7 @@ function asExtractError(error, fallbackCode) {
   );
 }
 
-function runV2Raw(html, url) {
+function runRaw(html, url) {
   validateHtml(html);
   try {
     return extractWithBundle(html, v2Bundle, { url });
@@ -62,7 +62,7 @@ function runV2Raw(html, url) {
   }
 }
 
-function formatLegacyCompatible(raw, includes) {
+function formatResult(raw, includes) {
   const fields = {
     title: {
       text: raw.title,
@@ -84,8 +84,7 @@ function formatLegacyCompatible(raw, includes) {
     },
   };
   const result = {
-    isArticle: raw.isArticle,
-    isArticleConfidence: raw.isArticleConfidence,
+    ...raw,
     fields,
   };
   if (includes.has("debug")) {
@@ -97,12 +96,12 @@ function formatLegacyCompatible(raw, includes) {
   return result;
 }
 
-/** Extract article fields from one full page of decoded HTML using the V2 semantic model. */
+/** Extract article fields from one full page of decoded HTML. */
 export async function extract(html, options = {}) {
   const { includes, url } = parseOptions(options);
   try {
-    const raw = runV2Raw(html, url);
-    return { modelVersion, ...formatLegacyCompatible(raw, includes) };
+    const raw = runRaw(html, url);
+    return { modelVersion, ...formatResult(raw, includes) };
   } catch (error) {
     throw asExtractError(error, "internalError");
   }
@@ -116,36 +115,8 @@ export async function extractMany(htmls, options = {}) {
   for (let start = 0; start < htmls.length; start += BATCH_SIZE) {
     for (const html of htmls.slice(start, start + BATCH_SIZE)) {
       try {
-        const raw = runV2Raw(html, url);
-        results.push({ status: "ok", result: formatLegacyCompatible(raw, includes) });
-      } catch (error) {
-        const typed = asExtractError(error, "internalError");
-        results.push({ status: "error", error: { code: typed.code, message: typed.message } });
-      }
-    }
-  }
-  return { modelVersion, results };
-}
-
-/** Direct V2 semantic extraction API returning clean camelCase values. */
-export async function extractV2(html, options = {}) {
-  const { url } = parseOptions(options);
-  try {
-    return { modelVersion, ...runV2Raw(html, url) };
-  } catch (error) {
-    throw asExtractError(error, "internalError");
-  }
-}
-
-/** Direct batch V2 semantic extraction API. */
-export async function extractManyV2(htmls, options = {}) {
-  const { url } = parseOptions(options);
-  if (!Array.isArray(htmls)) throw new ExtractError("invalidInput", "htmls must be an array of strings");
-  const results = [];
-  for (let start = 0; start < htmls.length; start += BATCH_SIZE) {
-    for (const html of htmls.slice(start, start + BATCH_SIZE)) {
-      try {
-        results.push({ status: "ok", result: runV2Raw(html, url) });
+        const raw = runRaw(html, url);
+        results.push({ status: "ok", result: formatResult(raw, includes) });
       } catch (error) {
         const typed = asExtractError(error, "internalError");
         results.push({ status: "error", error: { code: typed.code, message: typed.message } });

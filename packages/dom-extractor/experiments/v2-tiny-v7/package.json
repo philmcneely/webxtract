@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=20"
   },
-  "exports": "./tiny.mjs",
+  "exports": "./index.mjs",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test.mjs"

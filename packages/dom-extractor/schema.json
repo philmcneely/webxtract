@@ -1,62 +1,225 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "DOM extractor V2 semantic result",
+  "title": "Webxtract article",
   "type": "object",
   "properties": {
-    "modelVersion": { "type": "string" },
-    "isArticle": { "type": "boolean" },
-    "isArticleConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "modelVersion": {
+      "type": "string"
+    },
+    "isArticle": {
+      "type": "boolean"
+    },
+    "isArticleConfidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
     "fields": {
       "type": "object",
       "properties": {
-        "title": { "$ref": "#/$defs/field" },
-        "body": { "$ref": "#/$defs/field" },
-        "date": { "$ref": "#/$defs/dateField" },
-        "byline": { "$ref": "#/$defs/bylineField" }
+        "title": {
+          "$ref": "#/$defs/field"
+        },
+        "body": {
+          "$ref": "#/$defs/field"
+        },
+        "date": {
+          "$ref": "#/$defs/dateField"
+        },
+        "byline": {
+          "$ref": "#/$defs/bylineField"
+        }
       },
-      "required": ["title", "body", "date", "byline"],
+      "required": [
+        "title",
+        "body",
+        "date",
+        "byline"
+      ],
       "additionalProperties": false
     },
     "debug": {
       "type": "object",
       "properties": {
-        "bodyBlockIds": { "type": "array", "items": { "type": "integer" } },
-        "authorConfidences": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+        "bodyBlockIds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "authorConfidences": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
       },
-      "required": ["bodyBlockIds", "authorConfidences"],
+      "required": [
+        "bodyBlockIds",
+        "authorConfidences"
+      ],
       "additionalProperties": false
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "publishedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "publishedAtRaw": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "bodyText": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "titleConfidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "bylineConfidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "publishedAtConfidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "bodyConfidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "authorConfidences": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "bodyBlockIds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
     }
   },
-  "required": ["modelVersion", "isArticle", "isArticleConfidence", "fields"],
+  "required": [
+    "modelVersion",
+    "isArticle",
+    "isArticleConfidence",
+    "fields",
+    "title",
+    "authors",
+    "publishedAt",
+    "publishedAtRaw",
+    "bodyText",
+    "titleConfidence",
+    "bylineConfidence",
+    "publishedAtConfidence",
+    "bodyConfidence",
+    "authorConfidences",
+    "bodyBlockIds"
+  ],
   "additionalProperties": false,
   "$defs": {
     "bylineField": {
       "type": "object",
       "properties": {
-        "text": { "type": ["string", "null"] },
-        "authors": { "type": "array", "items": { "type": "string" } },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
       },
-      "required": ["text", "authors", "confidence"],
+      "required": [
+        "text",
+        "authors",
+        "confidence"
+      ],
       "additionalProperties": false
     },
     "dateField": {
       "type": "object",
       "properties": {
-        "text": { "type": ["string", "null"] },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
-        "iso": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "iso": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
       },
-      "required": ["text", "confidence", "iso"],
+      "required": [
+        "text",
+        "confidence",
+        "iso"
+      ],
       "additionalProperties": false
     },
     "field": {
       "type": "object",
       "properties": {
-        "text": { "type": ["string", "null"] },
-        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
       },
-      "required": ["text", "confidence"],
+      "required": [
+        "text",
+        "confidence"
+      ],
       "additionalProperties": false
     }
   }
