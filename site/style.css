@@ -1182,13 +1182,31 @@ button, input, textarea {
 
 .arch-diagram {
   margin: 0 0 1.25rem;
-  padding: 1.1rem 1.2rem;
+  padding: 1.25rem 1.35rem;
   border: 1px dashed var(--line);
   background: var(--paper-raised);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--ink-strong);
   overflow-x: auto;
+}
+
+.arch-io {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.arch-num {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.arch-line {
+  color: var(--muted);
+}
+
+.arch-note {
+  color: var(--muted);
 }
 
 .how-grid {

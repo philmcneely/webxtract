@@ -227,29 +227,30 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <p class="how-intro">
         Extracting an article doesn't require understanding quantum physics or running a browser engine. It's a structural pattern-recognition problem: separating headlines, bylines, dates, and main prose from navigation, sidebars, and cookie banners.
       </p>
-      <pre class="arch-diagram" aria-label="Architecture diagram">  raw HTML (+ optional URL)
-             │
-             ▼
-  ┌─────────────────────────────────────────────────────────────────────┐
-  │  1. STREAMING HTML TOKENIZER (htmlparser2 · zero browser DOM)       │
-  │     tokens ──► atomic text blocks + JSON-LD / OpenGraph / &lt;time&gt;    │
-  └──────────────────────────────────┬──────────────────────────────────┘
-                                     │
-                                     ▼
-  ┌─────────────────────────────────────────────────────────────────────┐
-  │  2. CANDIDATE &amp; FEATURE EXTRACTION                                  │
-  │     DOM depth · link density · prose window · distance to &lt;h1&gt;      │
-  │     metadata agreement · competing names · container geometry       │
-  └──────────────────────────────────┬──────────────────────────────────┘
-                                     │
-                                     ▼
-  ┌─────────────────────────────────────────────────────────────────────┐
-  │  3. SEVEN QUANTIZED GBDT FORESTS (tiny.bin · 29.5 KB)               │
-  │     [article] ─► [body] ─► [title] ─► [date] ─► [author ×2 + gate]  │
-  └──────────────────────────────────┬──────────────────────────────────┘
-                                     │
-                                     ▼
-  { isArticle, title, authors[], publishedAt, bodyText, *Confidence }</pre>
+      <pre class="arch-diagram" aria-label="Architecture diagram">  <span class="arch-io">INPUT</span>   raw HTML string  <span class="arch-note">(&lt;html&gt;...&lt;/html&gt;)</span>
+<span class="arch-line">                           |</span>
+<span class="arch-line">                           v</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">  |</span>  <span class="arch-num">1.</span> Scan HTML once into text blocks             <span class="arch-line">|</span>   <span class="arch-note">no browser DOM</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">                           |</span>
+<span class="arch-line">                           v</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">  |</span>  <span class="arch-num">2.</span> Measure layout and cues for each block      <span class="arch-line">|</span>   <span class="arch-note">depth, links, metadata</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">                           |</span>
+<span class="arch-line">                           v</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">  |</span>  <span class="arch-num">3.</span> Score candidates with 7 tiny tree models    <span class="arch-line">|</span>   <span class="arch-note">29.5 KB weights</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">                           |</span>
+<span class="arch-line">                           v</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">  |</span>  <span class="arch-num">4.</span> Pick title, authors, date, and body         <span class="arch-line">|</span>   <span class="arch-note">drop nav &amp; boilerplate</span>
+<span class="arch-line">  +-------------------------------------------------+</span>
+<span class="arch-line">                           |</span>
+<span class="arch-line">                           v</span>
+  <span class="arch-io">OUTPUT</span>  { isArticle, title, authors, publishedAt, bodyText }</pre>
       <div class="how-grid">
         <div class="how-step">
           <div class="how-num">01 / tokenize</div>
