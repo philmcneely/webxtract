@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>webxtract — 98KB ML extractor for raw HTML</title>
-  <meta name="description" content="98 KB gzipped ML model that extracts title, authors, publication date, and body text from raw HTML in ~4.6 ms. Zero dependencies, no jsdom, no LLM." />
+  <title>webxtract — 98KB HTML article extractor</title>
+  <meta name="description" content="98 KB gzipped ML extractor for article title, authors, publication date, and body from raw HTML in ~4.7 ms. Zero dependencies, no jsdom, no LLM." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -33,10 +33,16 @@
 
     <!-- Hero -->
     <section class="hero">
-      <h1>98KB ML extractor<a class="fn-ref" href="#fn-1">1</a> for raw HTML</h1>
+      <h1>98KB HTML article extractor</h1>
       <p class="subtitle">
-        Extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> in ~4.6&nbsp;ms. Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
+        Extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> in ~4.7&nbsp;ms. Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
       </p>
+
+      <!-- Install snippet -->
+      <div class="install-box">
+        <code><span class="muted">$</span> npm install webxtract</code>
+        <button class="btn-ghost" id="copy-install">copy</button>
+      </div>
 
       <!-- Quick usage code box -->
       <div class="code-box">
@@ -45,10 +51,7 @@
             <button class="lang-tab active" data-lang="js" role="tab" aria-selected="true">JavaScript</button>
             <button class="lang-tab" data-lang="py" role="tab" aria-selected="false">Python</button>
           </div>
-          <div class="code-box-actions">
-            <span class="install-cmd" id="install-cmd">npm install webxtract</span>
-            <button class="btn-ghost" id="copy-code">copy</button>
-          </div>
+          <button class="btn-ghost" id="copy-code">copy</button>
         </div>
         <pre class="api-code" id="api-code-js"><code><span class="sk">import</span> { extract } <span class="sk">from</span> <span class="ss">'webxtract'</span>
 
@@ -68,8 +71,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <div class="before-after">
         <div class="ba-pane">
           <div class="ba-label">
-            <span>before · raw HTML</span>
-            <span class="muted">nav, chrome &amp; article mixed</span>
+            <span>before</span>
           </div>
           <pre class="ba-pre"><span class="ba-dim">&lt;nav&gt;Home · Docs · Careers&lt;/nav&gt;</span>
 &lt;article&gt;
@@ -83,14 +85,14 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <div class="ba-arrow" aria-hidden="true">→</div>
         <div class="ba-pane">
           <div class="ba-label">
-            <span>after · structured JSON</span>
-            <span class="accent" id="hero-ms">~4.2 ms</span>
+            <span>after</span>
+            <span class="ms-pill tabular">4.7 ms</span>
           </div>
           <pre class="ba-pre">{
-  <span class="sk">"title"</span>: <span class="ss">"Why we batched our writes"</span>,
-  <span class="sk">"authors"</span>: [<span class="ss">"Tae Kim"</span>],
-  <span class="sk">"publishedAt"</span>: <span class="ss">"2026-05-04"</span>,
-  <span class="sk">"bodyText"</span>: <span class="ss">"Our crawler used to write one row..."</span>
+  <span class="jk">"title"</span>: <span class="js">"Why we batched our writes"</span>,
+  <span class="jk">"authors"</span>: [<span class="js">"Tae Kim"</span>],
+  <span class="jk">"publishedAt"</span>: <span class="js">"2026-05-04"</span>,
+  <span class="jk">"bodyText"</span>: <span class="js">"Our crawler used to write one row..."</span>
 }</pre>
         </div>
       </div>
@@ -106,42 +108,41 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 
         <!-- Workbench top bar -->
         <div class="wb-header">
-          <div class="wb-title">
-            <span class="accent">[ live demo ]</span>
-            <span class="muted">runs 100% in your browser · 29.5 KB weights</span>
-          </div>
-          <div class="wb-status" id="wb-status">loading model…</div>
+          <span class="accent">[ live demo ]</span>
+          <div class="wb-timing-badge tabular" id="wb-timing-top" title="Client-side extraction time">—</div>
         </div>
 
-        <!-- Sample / Paste / Upload controls -->
+        <!-- Sample / URL Auto-Fetch / Paste / Upload controls -->
         <div class="wb-controls">
           <div class="sample-pills" id="sample-pills" role="group" aria-label="Sample HTML documents"></div>
           <div class="wb-actions">
+            <div class="url-fetch-wrap">
+              <input id="fetch-url-input" type="url" placeholder="Paste article URL to fetch…" aria-label="Article URL to fetch and extract" />
+              <button class="btn" id="fetch-url-btn">fetch</button>
+            </div>
             <button class="btn" id="toggle-paste" aria-expanded="false">paste HTML</button>
             <label class="btn" for="file-input">upload .html</label>
             <input id="file-input" type="file" accept=".html,.htm,text/html" hidden />
           </div>
         </div>
 
+        <!-- Inline status/error notice for URL fetch or paste -->
+        <div class="wb-notice" id="wb-notice" hidden></div>
+
         <!-- Collapsible Paste HTML drawer -->
         <div class="paste-drawer" id="paste-drawer" hidden>
           <div class="paste-row">
-            <input id="url-input" type="url" placeholder="Optional page URL for date/title disambiguation (never fetched)" aria-label="Optional page URL" />
+            <input id="url-input" type="url" placeholder="Optional page URL for context" aria-label="Optional page URL" />
             <button class="btn btn-primary" id="run-paste">extract</button>
             <button class="btn-ghost" id="close-paste">close</button>
           </div>
-          <textarea id="html-input" rows="8" placeholder="Paste any raw HTML document here (or drop an .html file anywhere on the demo)…" aria-label="Raw HTML input"></textarea>
-          <div class="paste-error" id="paste-error" hidden></div>
+          <textarea id="html-input" rows="8" placeholder="Paste raw HTML here (or drop an .html file anywhere on the demo)…" aria-label="Raw HTML input"></textarea>
         </div>
 
         <!-- Main two-pane split -->
         <div class="wb-split">
           <!-- Left: Clickable extracted metadata -->
           <aside class="meta-pane" aria-label="Extracted metadata">
-            <div class="pane-head">
-              <span>extracted metadata</span>
-              <span class="muted">click to jump</span>
-            </div>
             <div class="meta-list" id="meta-list"></div>
           </aside>
 
@@ -154,10 +155,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
                 <button class="view-tab" data-view="json" role="tab" aria-selected="false">json</button>
                 <button class="view-tab" data-view="html" role="tab" aria-selected="false">raw html</button>
               </div>
-              <div class="pane-right">
-                <span class="muted" id="doc-stats"></span>
-                <button class="btn-ghost" id="copy-output">copy</button>
-              </div>
+              <button class="btn-ghost" id="copy-output">copy</button>
             </div>
             <div class="doc-canvas" id="doc-canvas" tabindex="0"></div>
           </div>
@@ -165,8 +163,8 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 
         <!-- Bottom statusbar -->
         <div class="wb-footer">
-          <span class="muted" id="wb-source-url">sample: eng-blog.html</span>
-          <span class="accent tabular" id="wb-timing">—</span>
+          <span class="muted" id="wb-source-url">eng-blog.html</span>
+          <span class="wb-footer-ms tabular" id="wb-timing">—</span>
         </div>
       </div>
     </section>
@@ -177,15 +175,14 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Blind accuracy · 500 sites</h2>
+            <h2>Blind accuracy</h2>
+            <div class="chart-pills" id="acc-dataset-pills" role="tablist" aria-label="Benchmark dataset"></div>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
           </div>
           <span class="chart-hint">higher is better</span>
         </div>
         <div class="chart-grid" id="acc-grid"></div>
-        <figcaption class="chart-note">
-          500 articles from 500 unseen domains with zero site or HTML overlap (WCXB 346 + AndyTheFactory 154). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD). Hover any row to compare against webxtract.
-        </figcaption>
+        <figcaption class="chart-note" id="acc-note"></figcaption>
       </figure>
 
       <!-- 2. SPEED -->
@@ -195,11 +192,11 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
             <h2>Extract 62 blind web articles</h2>
             <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
           </div>
-          <span class="chart-hint">warmed Node time · lower is better</span>
+          <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Timed on the same 62 freshly scraped articles across 13 non-engineering verticals (Node.js 26, Apple Silicon, 3 warm-up runs). Network fetches and browser rendering are excluded. webxtract uses a single-pass streaming HTML parser with no DOM tree construction.
+          Timed on the same 62 freshly scraped articles across 13 non-engineering verticals (Node.js 26, Apple Silicon, 3 warm-up runs). JEV (jev-latest) includes HTML prep plus cloud API round trip (777k total tokens across 62 pages).
         </figcaption>
       </figure>
 
@@ -210,22 +207,19 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
             <h2>Installed runtime footprint</h2>
             <div class="chart-pills" id="size-pills" role="tablist" aria-label="Size metric"></div>
           </div>
-          <span class="chart-hint">runtime + transitive dependencies · lower is better</span>
+          <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          Total installed size on disk across runtime and all transitive npm dependencies. webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies.
+          webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies.
         </figcaption>
       </figure>
     </section>
 
     <!-- Footer -->
-    <footer class="site-footer" id="fn-1">
-      <p class="footnote">
-        <sup>1</sup> Combined gzipped size is 98.8 KB (Node ESM + 29.5 KB quantized gradient-boosted decision trees in <code>tiny.bin</code>). Benchmark scores use 500 held-out domains with zero host overlap, token-multiset F1 ≥ 0.90 for title and body, exact normalized author sets, and exact calendar day.
-      </p>
+    <footer class="site-footer">
+      <span>MIT License</span>
       <div class="footer-links">
-        <span>MIT License</span>
         <a href="https://github.com/taehnkim/webxtract" target="_blank" rel="noreferrer">github</a>
         <a href="https://www.npmjs.com/package/webxtract" target="_blank" rel="noreferrer">npm</a>
       </div>

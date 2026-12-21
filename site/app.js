@@ -55,7 +55,7 @@ const SAMPLES = [
   <main>
     <article>
       <h1>City Transit Completes 12-Month Electric Bus Battery Trial</h1>
-      <div class="meta"><time datetime="2026-11-18">November 18, 2026</time> · Press Release</div>
+      <div class="meta"><time datetime="2026-11-18">November 18, 2026</time> · 3 min read</div>
       <p>METRO CENTER — After twelve months of cold-weather and summer peak operation across four arterial routes, the regional transit authority published final performance metrics from its 40-vehicle electric bus pilot.</p>
       <p>Fleet availability averaged 96.4 percent across 1.9 million revenue miles, outperforming diesel baselines on scheduled maintenance downtime while cutting depot energy costs by 31 percent.</p>
       <p>Overnight depot charging handled 92 percent of daily range requirements without mid-route swaps, though steep winter hills still required an extra 18 percent reserve margin on Route 14.</p>
@@ -98,6 +98,32 @@ const SAMPLES = [
   },
 ];
 
+const ACCURACY_DATASETS = [
+  {
+    key: "blind62",
+    label: "62 blind sites (incl. JEV)",
+    note: "62 human-audited articles across 13 non-engineering verticals (0 host overlap). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD). JEV uses jev-latest via TypeSafe API.",
+    rows: [
+      { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
+      { name: "Mozilla Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
+      { name: "JEV (cloud API)", all4: 41.9, title: 91.9, author: 67.7, date: 67.7, body: 75.8 },
+      { name: "Extractus", all4: 30.6, title: 79.0, author: 33.9, date: 80.6, body: 85.5 },
+    ],
+  },
+  {
+    key: "blind500",
+    label: "500 held-out sites",
+    note: "500 articles from 500 unseen domains with zero site or HTML overlap (WCXB 346 + AndyTheFactory 154). Title and body require token-multiset F1 ≥ 0.90; authors require an exact normalized name set; dates compare exact calendar day (YYYY-MM-DD).",
+    rows: [
+      { name: "webxtract", featured: true, all4: 51.8, title: 89.8, author: 76.2, date: 81.2, body: 88.6 },
+      { name: "Trafilatura", all4: 29.2, title: 71.0, author: 64.2, date: 74.6, body: 84.4 },
+      { name: "Mozilla Readability", all4: 28.4, title: 71.2, author: 62.0, date: 63.4, body: 83.8 },
+      { name: "Newspaper4k", all4: 24.6, title: 78.2, author: 52.4, date: 70.2, body: 79.8 },
+      { name: "Extractus", all4: 13.8, title: 64.8, author: 39.0, date: 61.4, body: 80.0 },
+    ],
+  },
+];
+
 const ACCURACY_METRICS = [
   { key: "all4", label: "All four", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "title", label: "Title", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
@@ -106,27 +132,17 @@ const ACCURACY_METRICS = [
   { key: "body", label: "Body", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
 ];
 
-const ACCURACY_ROWS = [
-  { name: "webxtract (Tiny v8)", featured: true, all4: 51.8, title: 89.8, author: 76.2, date: 81.2, body: 88.6 },
-  { name: "Tiny v7", all4: 47.6, title: 89.6, author: 73.2, date: 81.2, body: 84.4 },
-  { name: "V2 Large", all4: 37.8, title: 88.0, author: 56.8, date: 78.8, body: 83.6 },
-  { name: "Trafilatura", all4: 29.2, title: 71.0, author: 64.2, date: 74.6, body: 84.4 },
-  { name: "Mozilla Readability", all4: 28.4, title: 71.2, author: 62.0, date: 63.4, body: 83.8 },
-  { name: "Newspaper4k", all4: 24.6, title: 78.2, author: 52.4, date: 70.2, body: 79.8 },
-  { name: "Extractus", all4: 13.8, title: 64.8, author: 39.0, date: 61.4, body: 80.0 },
-];
-
 const SPEED_METRICS = [
-  { key: "med", label: "Median / page", max: 30, ticks: ["0ms", "7.5ms", "15ms", "22.5ms", "30ms"], fmt: (v) => `${v.toFixed(2)}ms` },
-  { key: "total", label: "Total (62 pages)", max: 2400, ticks: ["0ms", "600ms", "1.2s", "1.8s", "2.4s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
+  { key: "med", label: "Median / page", max: 210, ticks: ["0ms", "52ms", "105ms", "158ms", "210ms"], fmt: (v) => `${v.toFixed(2)}ms` },
+  { key: "total", label: "Total (62 pages)", max: 15000, ticks: ["0s", "3.8s", "7.5s", "11.3s", "15.0s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
 ];
 
 const SPEED_ROWS = [
-  { name: "webxtract (Tiny v8)", featured: true, med: 4.97, total: 355 },
+  { name: "webxtract", featured: true, med: 4.68, total: 355 },
   { name: "Readability + linkedom", med: 5.75, total: 400 },
   { name: "Extractus", med: 15.41, total: 1408 },
   { name: "Readability + jsdom", med: 20.51, total: 1620 },
-  { name: "V2 Large", med: 25.67, total: 2120 },
+  { name: "JEV (cloud API)", med: 197.3, total: 14362 },
 ];
 
 const SIZE_METRICS = [
@@ -135,13 +151,13 @@ const SIZE_METRICS = [
 ];
 
 const SIZE_ROWS = [
-  { name: "webxtract (98.8KB gz)", featured: true, kb: 210, pkgs: 1 },
+  { name: "webxtract", featured: true, kb: 210, pkgs: 1 },
   { name: "Readability + linkedom", kb: 2698, pkgs: 15 },
   { name: "Extractus", kb: 2865, pkgs: 16 },
-  { name: "V2 Large", kb: 3233, pkgs: 1 },
   { name: "Readability + jsdom", kb: 12874, pkgs: 40 },
 ];
 
+let accDatasetKey = "blind62";
 let accKey = "all4";
 let speedKey = "med";
 let sizeKey = "kb";
@@ -167,6 +183,22 @@ function esc(s) {
   }[c]));
 }
 
+function highlightJson(obj) {
+  const raw = JSON.stringify(obj, null, 2);
+  return esc(raw).replace(
+    /(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    (match, str, colon, boolNull) => {
+      if (str) {
+        return colon
+          ? `<span class="jk">${str}</span>${colon}`
+          : `<span class="js">${str}</span>`;
+      }
+      if (boolNull) return `<span class="jb">${boolNull}</span>`;
+      return `<span class="jn">${match}</span>`;
+    },
+  );
+}
+
 function pct(v) {
   if (v == null || !Number.isFinite(v)) return "";
   return `${Math.round(v * 100)}%`;
@@ -174,6 +206,19 @@ function pct(v) {
 
 function wordCount(s) {
   return (s || "").trim().split(/\s+/).filter(Boolean).length;
+}
+
+function setNotice(msg, isError = false) {
+  const el = $("wb-notice");
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    el.classList.remove("error");
+    return;
+  }
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+  el.hidden = false;
 }
 
 function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, higherIsBetter, fmtVal, fmtDelta }) {
@@ -225,6 +270,19 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
 }
 
 function renderBenchmarks() {
+  const ds = ACCURACY_DATASETS.find((d) => d.key === accDatasetKey) || ACCURACY_DATASETS[0];
+  $("acc-dataset-pills").innerHTML = ACCURACY_DATASETS.map(
+    (d) =>
+      `<button class="chart-pill ${d.key === accDatasetKey ? "active" : ""}" data-ds-key="${d.key}" role="tab" aria-selected="${d.key === accDatasetKey}">${esc(d.label)}</button>`,
+  ).join("");
+  $("acc-dataset-pills").onclick = (e) => {
+    const btn = e.target.closest("[data-ds-key]");
+    if (!btn) return;
+    accDatasetKey = btn.dataset.dsKey;
+    renderBenchmarks();
+  };
+  $("acc-note").textContent = ds.note;
+
   renderGpuChart({
     gridId: "acc-grid",
     pillsId: "acc-pills",
@@ -234,11 +292,14 @@ function renderBenchmarks() {
       accKey = k;
       renderBenchmarks();
     },
-    rows: ACCURACY_ROWS,
+    rows: ds.rows,
     higherIsBetter: true,
     fmtVal: (v) => `${v.toFixed(1)}%`,
     fmtDelta: (r, v, base) => {
-      if (r.featured) return "best";
+      if (r.featured) {
+        const best = Math.max(...ds.rows.map((x) => x[accKey]));
+        return v >= best ? "best" : `${(v - best).toFixed(1)} pts`;
+      }
       const diff = base - v;
       return diff > 0 ? `−${diff.toFixed(1)} pts` : diff === 0 ? "tied" : `+${(-diff).toFixed(1)} pts`;
     },
@@ -301,47 +362,39 @@ function renderMetadata() {
       key: "title",
       label: "title",
       value: r.title,
-      empty: "No title found",
       conf: pct(r.titleConfidence),
-      blocks: fb.title,
-      sub: fb.title.length ? `block #${fb.title[0]} · click to scroll` : "from page metadata",
+      sub: fb.title.length ? `block #${fb.title[0]}` : r.title ? "from page metadata" : "",
     },
     {
       key: "author",
       label: "authors",
       value: r.authors?.length ? r.authors.join(", ") : null,
-      empty: "None (uncredited)",
       conf: pct(r.bylineConfidence),
-      blocks: fb.author,
       sub: fb.author.length
-        ? `${fb.author.length} match${fb.author.length > 1 ? "es" : ""} · click to scroll`
+        ? `${fb.author.length} match${fb.author.length > 1 ? "es" : ""}`
         : r.authors?.length
-          ? "from structured metadata"
-          : "0 hallucinated names",
+          ? "from metadata"
+          : "",
     },
     {
       key: "date",
       label: "published",
       value: r.publishedAt,
-      empty: "No date found",
       conf: pct(r.publishedAtConfidence),
-      blocks: fb.date,
-      sub: fb.date.length ? `block #${fb.date[0]} · click to scroll` : r.publishedAt ? "from metadata / URL" : "undated",
+      sub: fb.date.length ? `block #${fb.date[0]}` : r.publishedAt ? "from metadata" : "",
     },
     {
       key: "body",
       label: "body",
       value: r.bodyText ? `${wordCount(r.bodyText).toLocaleString()} words` : null,
-      empty: "No body extracted",
       conf: pct(r.bodyConfidence),
-      blocks: fb.body,
-      sub: `${fb.body.length} of ${r.trace?.blocks?.length ?? 0} DOM blocks kept`,
+      sub: fb.body.length ? `${fb.body.length} blocks` : "",
     },
   ];
 
   const statusHtml = r.isArticle
     ? ""
-    : `<div class="meta-card"><div class="meta-card-top"><span class="tag discarded">non-article</span><span class="muted tabular">${pct(r.isArticleConfidence)}</span></div><div class="meta-val empty">Classified as non-article page (homepage, index, or navigation).</div></div>`;
+    : `<div class="meta-card"><div class="meta-card-top"><span class="tag discarded">non-article</span><span class="muted tabular">${pct(r.isArticleConfidence)}</span></div><div class="meta-val empty">Non-article page</div></div>`;
 
   $("meta-list").innerHTML =
     statusHtml +
@@ -353,8 +406,8 @@ function renderMetadata() {
           <span class="tag ${c.key}">${c.label}</span>
           <span class="muted tabular">${c.conf}</span>
         </div>
-        <div class="meta-val ${c.value ? "" : "empty"}">${esc(c.value || c.empty)}</div>
-        <div class="meta-sub">${esc(c.sub)}</div>
+        <div class="meta-val ${c.value ? "" : "empty"}">${esc(c.value || "None")}</div>
+        ${c.sub ? `<div class="meta-sub">${esc(c.sub)}</div>` : ""}
       </button>`,
       )
       .join("");
@@ -371,14 +424,9 @@ function renderCanvas() {
     btn.setAttribute("aria-selected", String(on));
   }
 
-  const totalBlocks = r.trace?.blocks?.length ?? 0;
-  const keptCount = (r.trace?.blocks || []).filter((b) => b.fields.length > 0).length;
-  $("doc-stats").textContent = `${keptCount}/${totalBlocks} blocks kept`;
-
   if (activeView === "json") {
     const { trace: _, ...cleanJson } = r;
-    canvas.innerHTML = `<pre class="raw-pre"></pre>`;
-    canvas.firstChild.textContent = JSON.stringify(cleanJson, null, 2);
+    canvas.innerHTML = `<pre class="raw-pre">${highlightJson(cleanJson)}</pre>`;
     return;
   }
 
@@ -394,9 +442,9 @@ function renderCanvas() {
       return;
     }
     const metaBits = [
-      r.authors?.length ? r.authors.join(", ") : "Uncredited",
-      r.publishedAt || "Undated",
-    ];
+      r.authors?.length ? r.authors.join(", ") : null,
+      r.publishedAt || null,
+    ].filter(Boolean);
     const paras = (r.bodyText || "")
       .split(/\n{2,}/)
       .filter(Boolean)
@@ -405,8 +453,8 @@ function renderCanvas() {
     canvas.innerHTML = `
       <article class="clean-article">
         <h3>${esc(r.title || "Untitled")}</h3>
-        <div class="clean-byline">${esc(metaBits.join(" · "))}</div>
-        <div class="clean-body">${paras || '<p class="muted">No body text.</p>'}</div>
+        ${metaBits.length ? `<div class="clean-byline">${esc(metaBits.join(" · "))}</div>` : ""}
+        <div class="clean-body">${paras || '<p class="muted">None</p>'}</div>
       </article>`;
     return;
   }
@@ -456,7 +504,7 @@ function jumpToField(fieldKey) {
 }
 
 async function runExtraction(html, url, label, sampleId = null) {
-  $("paste-error").hidden = true;
+  setNotice("");
   renderSamplePills(sampleId);
   try {
     const t0 = performance.now();
@@ -465,16 +513,46 @@ async function runExtraction(html, url, label, sampleId = null) {
     current = { label, url: url || "", html, result: res, ms };
     activeField = null;
     fieldCursor = {};
-    $("wb-status").textContent = "ready · tiny v8 (98.6 KB gz)";
+    const msText = `${ms.toFixed(2)} ms`;
+    $("wb-timing-top").textContent = msText;
+    $("wb-timing").textContent = msText;
     $("wb-source-url").textContent = url ? `${label} · ${url}` : label;
-    $("wb-timing").textContent = `${ms.toFixed(2)} ms`;
     renderMetadata();
     renderCanvas();
   } catch (err) {
-    $("paste-error").textContent = err.message || String(err);
-    $("paste-error").hidden = false;
+    setNotice(err.message || String(err), true);
   }
 }
+
+async function fetchAndExtractUrl(rawUrl) {
+  const trimmed = (rawUrl || "").trim();
+  if (!/^https?:\/\/\S+/i.test(trimmed)) {
+    setNotice("Enter a valid http(s) article URL.", true);
+    return;
+  }
+  $("fetch-url-btn").disabled = true;
+  setNotice(`Fetching ${trimmed}…`);
+  try {
+    const res = await fetch(`/api/fetch?url=${encodeURIComponent(trimmed)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.html) {
+      throw Error(data.error || `Could not fetch URL (HTTP ${res.status}). Paste or upload HTML instead.`);
+    }
+    const host = new URL(data.url || trimmed).hostname.replace(/^www\./, "");
+    await runExtraction(data.html, data.url || trimmed, host, null);
+  } catch (err) {
+    setNotice(err.message || "Could not fetch URL. Try Paste HTML or Upload .html.", true);
+  } finally {
+    $("fetch-url-btn").disabled = false;
+  }
+}
+
+// Install copy
+$("copy-install").addEventListener("click", async () => {
+  await navigator.clipboard.writeText("npm install webxtract").catch(() => {});
+  $("copy-install").textContent = "copied";
+  setTimeout(() => ($("copy-install").textContent = "copy"), 1200);
+});
 
 // Language snippet switcher
 document.querySelectorAll(".lang-tab").forEach((btn) => {
@@ -487,7 +565,6 @@ document.querySelectorAll(".lang-tab").forEach((btn) => {
     });
     $("api-code-js").hidden = lang !== "js";
     $("api-code-py").hidden = lang !== "py";
-    $("install-cmd").textContent = lang === "js" ? "npm install webxtract" : "pip install webxtract";
   });
 });
 
@@ -497,6 +574,25 @@ $("copy-code").addEventListener("click", async () => {
   await navigator.clipboard.writeText(txt).catch(() => {});
   $("copy-code").textContent = "copied";
   setTimeout(() => ($("copy-code").textContent = "copy"), 1200);
+});
+
+// URL auto-fetch on paste, Enter, or click
+$("fetch-url-input").addEventListener("paste", (e) => {
+  const pasted = (e.clipboardData?.getData("text") || "").trim();
+  if (/^https?:\/\/\S+/i.test(pasted)) {
+    setTimeout(() => fetchAndExtractUrl(pasted), 0);
+  }
+});
+
+$("fetch-url-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    fetchAndExtractUrl($("fetch-url-input").value);
+  }
+});
+
+$("fetch-url-btn").addEventListener("click", () => {
+  fetchAndExtractUrl($("fetch-url-input").value);
 });
 
 // Sample clicks
@@ -566,8 +662,7 @@ $("run-paste").addEventListener("click", () => {
   const html = $("html-input").value;
   const url = $("url-input").value.trim();
   if (!html.trim()) {
-    $("paste-error").textContent = "Paste an HTML document first.";
-    $("paste-error").hidden = false;
+    setNotice("Paste an HTML document first.", true);
     return;
   }
   $("paste-drawer").hidden = true;
@@ -579,9 +674,7 @@ $("run-paste").addEventListener("click", () => {
 async function handleFile(file) {
   if (!file) return;
   if (file.size > 10 * 1024 * 1024) {
-    $("paste-drawer").hidden = false;
-    $("paste-error").textContent = "File exceeds the 10 MB limit.";
-    $("paste-error").hidden = false;
+    setNotice("File exceeds the 10 MB limit.", true);
     return;
   }
   const html = await file.text();
@@ -613,5 +706,5 @@ renderBenchmarks();
 init("./tiny.bin")
   .then(() => runExtraction(SAMPLES[0].html, SAMPLES[0].url, SAMPLES[0].label, SAMPLES[0].id))
   .catch((err) => {
-    $("wb-status").textContent = "failed to load model: " + err.message;
+    setNotice("Failed to load model: " + err.message, true);
   });
