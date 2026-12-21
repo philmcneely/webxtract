@@ -175,14 +175,16 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Accuracy on 62 unseen websites</h2>
+            <h2>Accuracy on 212 unseen articles</h2>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
+            <button class="chart-pill breakdown-btn" id="toggle-breakdown" aria-expanded="false">eng vs non-eng breakdown</button>
           </div>
           <span class="chart-hint">higher is better</span>
         </div>
         <div class="chart-grid" id="acc-grid"></div>
+        <div class="breakdown-grid" id="acc-breakdown" hidden></div>
         <figcaption class="chart-note">
-          Tested on 62 real articles from websites the model has never seen during training (13 topics: news, finance, food, travel, essays, science, sports, etc.). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.
+          Combined across 150 engineering blog posts (31 unseen publishers, including Meta, Canva, and Databricks) and 62 non-engineering articles (62 unseen websites across 13 topics). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.
         </figcaption>
       </figure>
 

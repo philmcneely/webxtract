@@ -34,13 +34,46 @@ async function loadSampleHtml(sample) {
   return html;
 }
 
-const ACCURACY_ROWS = [
+const ENG_ROWS = [
+  { name: "webxtract", featured: true, all4: 80.0, title: 97.3, author: 90.0, date: 96.0, body: 94.7 },
+  { name: "JEV", all4: 74.7, title: 96.7, author: 87.3, date: 88.0, body: 98.0 },
+  { name: "Readability", all4: 44.7, title: 80.7, author: 61.3, date: 59.3, body: 99.3 },
+  { name: "Trafilatura", all4: 38.7, title: 74.7, author: 58.0, date: 92.0, body: 91.3 },
+  { name: "Newspaper4k", all4: 38.7, title: 87.3, author: 51.3, date: 88.0, body: 87.3 },
+  { name: "Extractus", all4: 30.7, title: 66.7, author: 42.0, date: 77.3, body: 98.0 },
+];
+
+const NON_ENG_ROWS = [
   { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
   { name: "Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
   { name: "Trafilatura", all4: 45.2, title: 96.8, author: 74.2, date: 77.4, body: 87.1 },
   { name: "Newspaper4k", all4: 41.9, title: 90.3, author: 59.7, date: 88.7, body: 79.0 },
   { name: "JEV", all4: 41.9, title: 91.9, author: 67.7, date: 67.7, body: 75.8 },
   { name: "Extractus", all4: 30.6, title: 79.0, author: 35.5, date: 80.6, body: 85.5 },
+];
+
+const ACCURACY_ROWS = [
+  { name: "webxtract", featured: true, all4: 79.2, title: 98.1, author: 88.2, date: 96.7, body: 93.4 },
+  { name: "JEV", all4: 65.1, title: 95.3, author: 81.6, date: 82.1, body: 91.5 },
+  { name: "Readability", all4: 50.0, title: 85.4, author: 65.1, date: 67.0, body: 98.1 },
+  { name: "Trafilatura", all4: 40.6, title: 81.1, author: 62.7, date: 87.7, body: 90.1 },
+  { name: "Newspaper4k", all4: 39.6, title: 88.2, author: 53.8, date: 88.2, body: 84.9 },
+  { name: "Extractus", all4: 30.7, title: 70.3, author: 40.1, date: 78.3, body: 94.3 },
+];
+
+const BREAKDOWN_GROUPS = [
+  {
+    title: "Engineering blogs",
+    count: "150 pages",
+    sub: "31 unseen publishers, incl. Meta, Canva & Databricks",
+    rows: ENG_ROWS,
+  },
+  {
+    title: "Non-engineering blogs",
+    count: "62 pages",
+    sub: "62 unseen websites across 13 topics",
+    rows: NON_ENG_ROWS,
+  },
 ];
 
 const ACCURACY_METRICS = [
@@ -79,6 +112,7 @@ const SIZE_ROWS = [
 ];
 
 let accKey = "all4";
+let showBreakdown = false;
 let speedKey = "med";
 let sizeKey = "kb";
 
@@ -261,7 +295,62 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
   };
 }
 
+function renderBreakdown() {
+  const el = $("acc-breakdown");
+  const btn = $("toggle-breakdown");
+  btn.setAttribute("aria-expanded", String(showBreakdown));
+  btn.textContent = showBreakdown ? "hide breakdown" : "eng vs non-eng breakdown";
+  el.hidden = !showBreakdown;
+  if (!showBreakdown) return;
+
+  const fields = ["title", "author", "date", "body"];
+  el.innerHTML = BREAKDOWN_GROUPS.map((g) => {
+    const best = {};
+    for (const f of [...fields, "all4"]) {
+      best[f] = Math.max(...g.rows.map((r) => r[f]));
+    }
+    const sorted = [...g.rows].sort((a, b) => b.all4 - a.all4);
+    const bodyHtml = sorted
+      .map(
+        (r) => `
+      <tr class="${r.featured ? "bd-featured" : ""}">
+        <td>${esc(r.name)}</td>
+        <td>
+          <div class="bd-all4-cell">
+            <div class="bd-mini-track"><div class="bd-mini-fill" style="width:${r.all4}%"></div></div>
+            <span class="bd-all4-val">${r.all4.toFixed(1)}%</span>
+          </div>
+        </td>
+        ${fields.map((f) => `<td class="${r[f] === best[f] ? "bd-best" : ""}">${r[f].toFixed(1)}%</td>`).join("")}
+      </tr>`,
+      )
+      .join("");
+    return `
+      <div class="bd-card">
+        <div class="bd-head">
+          <h3>${esc(g.title)}</h3>
+          <span class="bd-count">${esc(g.count)}</span>
+        </div>
+        <p class="bd-sub">${esc(g.sub)}</p>
+        <table class="bd-table">
+          <thead>
+            <tr>
+              <th>extractor</th>
+              <th>all four</th>
+              <th>title</th>
+              <th>author</th>
+              <th>date</th>
+              <th>body</th>
+            </tr>
+          </thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      </div>`;
+  }).join("");
+}
+
 function renderBenchmarks() {
+  renderBreakdown();
   renderGpuChart({
     gridId: "acc-grid",
     pillsId: "acc-pills",
@@ -714,6 +803,12 @@ wb.addEventListener("drop", (e) => {
   e.preventDefault();
   wb.classList.remove("dragover");
   handleFile(e.dataTransfer?.files?.[0]);
+});
+
+// Breakdown toggle
+$("toggle-breakdown").addEventListener("click", () => {
+  showBreakdown = !showBreakdown;
+  renderBreakdown();
 });
 
 // Boot (warm up JIT once so initial timing reflects steady-state extraction, excluding network)
