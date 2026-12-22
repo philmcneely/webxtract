@@ -333,48 +333,58 @@ export function discussionContent(all, base, render) {
   ) {
     const seen = new Set(),
       posts = [];
+    const skipQuotes = new Set(["article"]);
+    const year = all.find(
+      (n) =>
+        n.tag === "a" &&
+        /\/status\//.test(n.attrs.href) &&
+        /·.*20\d\d$/.test(who(n)),
+    );
     for (const tweet of tweets) {
-      const field = (k) => find(tweet, (n) => n.attrs["data-testid"] === k);
+      // A quoted post is a separate article. Its profile, media and time
+      // belong to that post even when it precedes the outer timestamp.
+      const own = [];
+      for (const child of tweet.children)
+        if (child.tag)
+          for (const node of child.iterElements(skipQuotes)) own.push(node);
+      const field = (k) => own.find((n) => n.attrs["data-testid"] === k);
       const body =
         field("tweetText") ||
-        find(
-          tweet,
+        own.find(
           (n) =>
             n.attrs.dir === "auto" &&
             has(n, "font-normal") &&
             !who(n).startsWith("@"),
         );
-      if (!body || seen.has(who(body))) continue;
-      seen.add(who(body));
+      if (!body) continue;
       const profile = field("User-Name");
       const name = profile
         ? Array.from(profile.iterElements())
             .filter((n) => n.tag === "a" && !find(n, (v) => v.tag === "time"))
             .map(who)
             .join(" ")
-        : who(
-            find(tweet, (n) => n.attrs.dir === "auto" && has(n, "font-bold")),
-          );
-      const time = find(tweet, (n) => n.tag === "time");
-      const anchor = find(
-        tweet,
-        (n) =>
-          n.tag === "a" &&
-          /\/status\/\d+/.test(n.attrs.href) &&
-          who(n) &&
-          !who(n).includes("Views"),
-      );
+        : who(own.find((n) => n.attrs.dir === "auto" && has(n, "font-bold")));
+      const time = own.find((n) => n.tag === "time");
+      const permalink = (n) =>
+        n.tag === "a" && /\/status\/\d+(?:[/?#]|$)/.test(n.attrs.href);
+      const anchor =
+        time?.ancestors().find((n) => permalink(n) && own.includes(n)) ||
+        own.find(
+          (n) =>
+            permalink(n) &&
+            who(n) &&
+            !who(n).includes("Views") &&
+            !n.ancestors().includes(body),
+        );
       const href = link(anchor);
       const handle = href.match(/\/([^/]+)\/status\//)?.[1];
+      const id = href.match(/\/status\/(\d+)/)?.[1];
+      const key = id || JSON.stringify([name, time?.attrs.datetime, who(body)]);
+      if (seen.has(key)) continue;
+      seen.add(key);
       let when = date(time);
       if (!when && anchor) {
         const label = who(anchor).split("·").at(-1).trim();
-        const year = all.find(
-          (n) =>
-            n.tag === "a" &&
-            /\/status\//.test(n.attrs.href) &&
-            /·.*20\d\d$/.test(who(n)),
-        );
         const stamp = Date.parse(
           label +
             (/\d{4}/.test(label) || !year ? "" : ", " + who(year).slice(-4)) +
@@ -383,7 +393,7 @@ export function discussionContent(all, base, render) {
         if (Number.isFinite(stamp))
           when = new Date(stamp).toISOString().slice(0, 10);
       }
-      const media = Array.from(tweet.iterElements()).filter(
+      const media = own.filter(
         (n) => n.tag === "img" && /\/media\//.test(n.attrs.src),
       );
       const content = join([render(body), ...media.map((n) => render(n))]);

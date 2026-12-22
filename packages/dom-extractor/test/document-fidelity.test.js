@@ -277,3 +277,39 @@ test("adjacent display equations remain separate in Markdown and HTML", async ()
   assert.equal(dom(r.content).querySelectorAll("span.math").length, 2);
   assert.equal(r.contentMarkdown, "$$\na\n$$\n \n$$\nb\n$$");
 });
+
+test("thread identity comes from the post, not repeated reply text or a quote's timestamp", async () => {
+  const post = (author, id, body, inner = "") =>
+    `<article><div data-testid="User-Name"><a href="/${author}">${author}</a></div>
+    <div data-testid="tweetText">${body}</div>${inner}
+    <a href="/${author}/status/${id}"><time datetime="2026-05-${id}">May ${id}</time></a></article>`;
+  const quote = post(
+    "Jane",
+    10,
+    "Earlier report",
+    '<img src="https://cdn.example.org/media/report.jpg" alt="Diagram">',
+  );
+  const first = post("Aaron", 11, "Opening");
+  const reply = post("Rita", 12, "Agreed", quote);
+  const r = await read(first + reply + reply + post("Evan", 13, "Agreed"));
+  assert.match(r.contentMarkdown, /Rita @Rita.*2026-05-12.*Rita\/status\/12/);
+  assert.match(r.contentMarkdown, /Jane @Jane.*2026-05-10.*Jane\/status\/10/);
+  assert.match(r.contentMarkdown, /Evan @Evan.*2026-05-13/);
+  assert.equal(r.contentMarkdown.match(/Agreed/g).length, 2);
+  assert.equal(r.contentMarkdown.match(/Earlier report/g).length, 1);
+  assert.ok(
+    r.contentMarkdown.indexOf("Earlier report") <
+      r.contentMarkdown.indexOf("report.jpg"),
+  );
+  assert.equal(r.images.length, 1);
+});
+
+test("timestamps distinguish repeated replies without permalinks", async () => {
+  const reply = (stamp) =>
+    '<article><div data-testid="User-Name"><a href="/m">Mina</a></div>' +
+    '<time datetime="2026-06-22T' +
+    stamp +
+    ':00Z"></time><div data-testid="tweetText">Thanks</div></article>';
+  const doc = await read(reply("12:01") + reply("12:01") + reply("13:02"));
+  assert.equal(doc.contentMarkdown.match(/Thanks/g).length, 2);
+});
