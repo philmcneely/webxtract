@@ -169,3 +169,17 @@ test("long-form posts omit profile controls and keep the code fence language onc
   assert.equal(r.images[0].alt, "Header");
   assert.deepEqual(r.codeBlocks, [{ language: "js", code: "let a = 1;" }]);
 });
+
+test("an accessible table status replaces only its paired decorative symbol", async () => {
+  const r = await read(`<table><tr><th>Feature</th><th>Plan</th></tr>
+    <tr><td>Storage</td><td><span><span class="sr-only">Not included</span><span aria-hidden="true">&#8212;</span></span></td></tr>
+    <tr><td>Export</td><td><span class="visually-hidden">Included</span><span aria-hidden="true">&#10003;</span></td></tr>
+    <tr><td>Seats</td><td><span class="sr-only">Maximum</span>42</td></tr>
+    <tr><td>Logs</td><td><span class="sr-only">Hidden</span>-</td></tr></table>`);
+  const cells = Array.from(dom(r.content).querySelectorAll("td"), (n) => n.textContent);
+  assert.deepEqual(cells, ["Storage", "Not included", "Export", "Included", "Seats", "42", "Logs", "-"]);
+  for (const field of [r.bodyText, r.contentMarkdown]) {
+    assert.match(field, /Not included[\s\S]*Included/);
+    assert.doesNotMatch(field, /Maximum|Hidden/);
+  }
+});

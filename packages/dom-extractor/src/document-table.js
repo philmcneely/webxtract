@@ -170,6 +170,23 @@ export function documentTable(n, render, records) {
         )
           value = pair(long, escape(long));
       }
+      // An accessible status can be the only explanation of a dash or
+      // check mark. Require an explicit decorative sibling with that symbol.
+      if (/^[\p{Pd}\p{So}\p{Sm}]$/u.test(value.md)) {
+        const status = find(
+          cell,
+          (v) =>
+            /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text)(?:\s|$)/.test(cls(v)) &&
+            v.attrs["aria-hidden"] !== "true" &&
+            !kids(v).length &&
+            kids(v.parent).some(
+              (q) => q.attrs["aria-hidden"] === "true" && norm(text(q)) === value.md,
+            ),
+        );
+        const label = norm(text(status));
+        if (label.length <= 100 && /[\p{L}\p{N}]/u.test(label))
+          value = pair(label, escape(label));
+      }
       if (!value.md && a["aria-label"]) {
         const label = norm(a["aria-label"]);
         value = pair(label, escape(label));

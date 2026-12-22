@@ -61,7 +61,7 @@ Treat page output as untrusted when rendering. Apply your application's HTML pol
 
 ## Reading charts and tables
 
-Use the body for the active chart view. Read `doc.charts` if you also need alternate panels included in the source. Each point is the original label string. The extractor does not estimate values from pixel positions, run scripts or open tooltips. When prose selection skips a pricing grid, document mode also looks for comparison tables in linked offer panels. The HTML projection preserves table headers, cell spans and captions.
+Use the body for the active chart view. Read `doc.charts` if you also need alternate panels included in the source. Each point is the original label string. The extractor does not estimate values from pixel positions, run scripts or open tooltips. When prose selection skips a pricing grid, document mode also looks for comparison tables in linked offer panels. The HTML projection preserves table headers, cell spans and captions. When a table uses a decorative symbol paired with a screen-reader label, the label supplies the cell value. Ordinary numeric cells and unlabelled dashes stay intact.
 
 ## Reproducing the regression check
 
@@ -106,6 +106,6 @@ Run the diff command above to inspect the actual strings. Differences include im
 
 ## Bundle size
 
-Minified JavaScript and weights total 141,274 bytes gzipped for Node and 143,020 for browsers. Each file was gzipped separately at level 9. The totals exclude test dependencies and the worker adapter. The test suite enforces 150,000 bytes per target.
+Minified JavaScript and weights total 141,384 bytes gzipped for Node and 143,130 for browsers. Each file was gzipped separately at level 9. The totals exclude test dependencies and the worker adapter. The test suite enforces 150,000 bytes per target.
 
 [Earlier development and publisher comparisons](https://github.com/taehnkim/webxtract/blob/308cb022ca2a4f5e740d85c6cb66e901ee110cc1/docs/document-mode.md#article-regressions-and-size) describe a previous build.
