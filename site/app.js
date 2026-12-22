@@ -41,8 +41,14 @@ const BREAKDOWN_GROUPS = [
 ];
 
 const ACCURACY_METRICS = [
-  { key: "meta3", label: "All 3 Meta", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
-  { key: "all4", label: "All four", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
+  {
+    key: "meta3",
+    label: "3 Fields",
+    tip: "Excludes Body — Clairic models cap text outputs at 256 tokens",
+    max: 100,
+    ticks: ["0%", "25%", "50%", "75%", "100%"],
+  },
+  { key: "all4", label: "4 Fields", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "title", label: "Title", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "author", label: "Author", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "date", label: "Date", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
@@ -109,12 +115,12 @@ function esc(s) {
   }[c]));
 }
 
-function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, higherIsBetter, fmtVal, fmtDelta }) {
+function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, higherIsBetter, fmtVal, fmtDelta, isNaRow, rowTip }) {
   const m = metrics.find((x) => x.key === activeKey) || metrics[0];
   $(pillsId).innerHTML = metrics
     .map(
       (x) =>
-        `<button class="chart-pill ${x.key === activeKey ? "active" : ""}" data-chart-key="${x.key}" role="tab" aria-selected="${x.key === activeKey}">${esc(x.label)}</button>`,
+        `<button class="chart-pill ${x.key === activeKey ? "active" : ""}" data-chart-key="${x.key}" role="tab" aria-selected="${x.key === activeKey}"${x.tip ? ` data-tip="${esc(x.tip)}"` : ""}>${esc(x.label)}</button>`,
     )
     .join("");
 
@@ -133,9 +139,12 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
 
   const rowsHtml = sorted
     .map((r) => {
+      const na = Boolean(isNaRow?.(r, activeKey));
       const val = r[activeKey];
       let pctW;
-      if (m.log) {
+      if (na) {
+        pctW = 0;
+      } else if (m.log) {
         const lo = Math.log10(m.logMin);
         const hi = Math.log10(m.logMax);
         pctW = Math.min(100, Math.max(2, ((Math.log10(Math.max(m.logMin, val)) - lo) / (hi - lo)) * 100));
@@ -143,13 +152,14 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
         pctW = val <= 0 ? 0 : Math.min(100, Math.max(0.6, (val / m.max) * 100));
       }
       const delta = fmtDelta(r, val, base);
-      const showInside = pctW > 76;
+      const tip = rowTip?.(r, activeKey);
+      const showInside = !na && pctW > 76;
       return `
-        <div class="bar-row ${r.featured ? "featured" : ""}">
+        <div class="bar-row ${r.featured ? "featured" : ""} ${na ? "is-na" : ""}">
           <span class="bar-label" title="${esc(r.name)}">${esc(r.name)}</span>
           <div class="bar-track">
             <div class="bar-fill ${r.featured ? "featured-fill" : ""}" style="width:${pctW.toFixed(2)}%"></div>
-            ${delta ? `<span class="bar-delta" style="left:${showInside ? "8px" : pctW.toFixed(2) + "%"};${showInside ? "color:#fff;padding-left:0;" : ""}">${esc(delta)}</span>` : ""}
+            ${delta ? `<span class="bar-delta" style="left:${showInside ? "8px" : pctW.toFixed(2) + "%"};${showInside ? "color:#fff;padding-left:0;" : ""}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${esc(delta)}</span>` : ""}
           </div>
           <span class="bar-val">${esc(fmtVal(val, m, r))}</span>
         </div>`;
@@ -210,7 +220,7 @@ function renderBreakdown() {
           <thead>
             <tr>
               <th></th>
-              <th>all four</th>
+              <th>4 fields</th>
               <th>title</th>
               <th>author</th>
               <th>date</th>
@@ -236,9 +246,14 @@ function renderBenchmarks() {
     },
     rows: ACCURACY_ROWS,
     higherIsBetter: true,
-    fmtVal: (v, m, r) => (r?.noBody && (accKey === "all4" || accKey === "body") ? "0.0%*" : `${v.toFixed(1)}%`),
+    isNaRow: (r, k) => Boolean(r.noBody && (k === "all4" || k === "body")),
+    rowTip: (r, k) =>
+      r.noBody && (k === "all4" || k === "body")
+        ? "Clairic models cap out at 256 output tokens, so full article bodies couldn't be measured"
+        : null,
+    fmtVal: (v, m, r) => (r?.noBody && (accKey === "all4" || accKey === "body") ? "N/A" : `${v.toFixed(1)}%`),
     fmtDelta: (r, v, base) => {
-      if (r.noBody && (accKey === "all4" || accKey === "body")) return "256-tok cap (no body)";
+      if (r.noBody && (accKey === "all4" || accKey === "body")) return "N/A — token limit exceeded";
       if (r.featured) {
         const best = Math.max(...ACCURACY_ROWS.map((x) => x[accKey]));
         return v >= best ? "best" : `${(v - best).toFixed(1)} pts`;

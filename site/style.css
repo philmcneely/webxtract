@@ -768,6 +768,11 @@ button, input, textarea {
   transition: opacity 140ms ease;
 }
 
+.bar-row:hover {
+  position: relative;
+  z-index: 20;
+}
+
 .chart-grid:hover .bar-row:not(:hover):not(.featured) {
   opacity: 0.62;
 }
@@ -834,8 +839,54 @@ button, input, textarea {
 }
 
 .bar-row:hover .bar-delta,
-.bar-row.featured .bar-delta {
+.bar-row.featured .bar-delta,
+.bar-row.is-na .bar-delta {
   opacity: 1;
+}
+
+.bar-row.is-na .bar-fill {
+  min-width: 0;
+  width: 0 !important;
+}
+
+.bar-row.is-na .bar-delta {
+  pointer-events: auto;
+  cursor: help;
+  text-decoration: underline dotted var(--line-bright);
+  text-underline-offset: 3px;
+}
+
+/* Instant editorial hover tooltips */
+[data-tip]:not(.bar-delta) {
+  position: relative;
+}
+
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 7px);
+  z-index: 30;
+  width: max-content;
+  max-width: 30ch;
+  padding: 0.42rem 0.65rem;
+  background: var(--ink-strong);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  box-shadow: 0 4px 12px rgba(24, 25, 23, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
 }
 
 .bar-row.featured .bar-delta {
