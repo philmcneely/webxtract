@@ -3,6 +3,7 @@ import {
   control,
   decorative,
   inlineGap,
+  listIcon,
   attribution,
   chart,
 } from "./document-cleanup.js";
@@ -859,7 +860,8 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       );
     }
     if (t === "svg") {
-      if (a.role === "graphics-symbol" && !inTable) return pair();
+      if ((a.role === "graphics-symbol" && !inTable) || listIcon(n))
+        return pair();
       if (decorative(n)) return pair();
       const result = chart(n);
       if (result.plain.includes("\n")) cleanedStructure = true;

@@ -32,7 +32,7 @@ export function control(n) {
     return true;
   if (
     n.tag === "aside" &&
-    /^(?:you may (?:also )?like|recommended (?:articles|stories)|read (?:more|next)|related (?:stories|articles))\b/i.test(
+    /^(?:you may (?:also )?like|what to read next|recommended (?:articles|stories)|read (?:more|next)|related (?:stories|articles))\b/i.test(
       norm(text(n.children.find((v) => typeof v !== "string" || v.trim()))),
     ) &&
     find(n, (v) => v.tag === "a")
@@ -206,4 +206,22 @@ export function chart(n) {
   }
   const s = description || labels.join(" ") || (named ? title : "");
   return pair(s, escape(s));
+}
+
+// A small symbol in a list often describes the purpose of a UI affordance
+// in its <desc>. Keep named graphics and labeled artwork elsewhere.
+export function listIcon(n) {
+  const a = n.attrs;
+  return (
+    !a.role &&
+    !a["aria-label"] &&
+    (n.parent.tag === "li" ||
+      n.parent.attrs.role === "listitem" ||
+      /(?:^|[ _-])item(?:$|[ _-])/.test(cls(n.parent))) &&
+    Number.parseFloat(a.width) <= 32 &&
+    Number.parseFloat(a.height) <= 32 &&
+    !find(n, (q) => q.tag === "text") &&
+    !!find(n, (q) => q.tag === "desc") &&
+    kids(n.parent).some((q) => q !== n)
+  );
 }

@@ -185,3 +185,16 @@ test("MathJax layout wrappers preserve fraction operands", async () => {
   );
   assert.equal(r.equations[0].latex, "\\frac{1}{n}");
 });
+
+test("separate reading suggestions and small list icons from a real graphic", async () => {
+  const r = await read(`<p>Start</p>
+ <div class="features__item"><svg width="20" height="20"><desc>Show details</desc></svg><span>Item description</span></div>
+ <aside><h4>What to read next</h4><a href="/guide">Promoted guide</a></aside>
+ <ul><li><svg width="18px" height="18px"><desc>Open the vendor list</desc></svg><span>Local suppliers</span></li></ul>
+ <figure><svg width="18" height="18" role="img"><desc>North arrow</desc></svg></figure>`);
+  for (const out of projections(r)) {
+    assert.doesNotMatch(out, /Promoted|Show details|Open the vendor list/);
+    assert.match(out, /Local suppliers/);
+    assert.match(out, /North arrow/);
+  }
+});
