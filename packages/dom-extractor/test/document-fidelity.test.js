@@ -176,10 +176,46 @@ test("an accessible table status replaces only its paired decorative symbol", as
     <tr><td>Export</td><td><span class="visually-hidden">Included</span><span aria-hidden="true">&#10003;</span></td></tr>
     <tr><td>Seats</td><td><span class="sr-only">Maximum</span>42</td></tr>
     <tr><td>Logs</td><td><span class="sr-only">Hidden</span>-</td></tr></table>`);
-  const cells = Array.from(dom(r.content).querySelectorAll("td"), (n) => n.textContent);
-  assert.deepEqual(cells, ["Storage", "Not included", "Export", "Included", "Seats", "42", "Logs", "-"]);
+  const cells = Array.from(
+    dom(r.content).querySelectorAll("td"),
+    (n) => n.textContent,
+  );
+  assert.deepEqual(cells, [
+    "Storage",
+    "Not included",
+    "Export",
+    "Included",
+    "Seats",
+    "42",
+    "Logs",
+    "-",
+  ]);
   for (const field of [r.bodyText, r.contentMarkdown]) {
     assert.match(field, /Not included[\s\S]*Included/);
     assert.doesNotMatch(field, /Maximum|Hidden/);
   }
+});
+
+test("static diagrams recover utility colors and typography without page CSS", async () => {
+  const r = await read(`<div role="img" aria-label="Two traces">
+    <svg aria-hidden="true" viewBox="0 0 50 40">
+      <circle fill="var(--background-color-panel)" stroke="var(--color-blue-500)" r="3" />
+      <line class="stroke-indigo-600" x2="32"/>
+      <path d="M0 0 L5 5" stroke="light-dark(var(--color-red-400), var(--color-red-600))"/>
+      <text class="fill-cyan-500 font-bold text-[12px]" style="color: red">Data</text>
+      <text fill="var(--unknown)" class="fill-green-500">More</text>
+      <circle class="fill-none stroke-none" r="3"/>
+    </svg></div>`);
+  for (const body of [r.content, r.contentMarkdown]) {
+    assert.match(body, /fill="Canvas" stroke="#3b82f6"/);
+    assert.match(body, /stroke="#4f46e5"/);
+    assert.match(body, /stroke="#f87171"/);
+    assert.match(body, /font-size:12px;font-weight:700/);
+    assert.match(body, /fill="#06b6d4"/);
+    assert.match(body, /fill="currentColor">More/);
+    assert.match(body, /fill="none" stroke="none"/);
+    assert.doesNotMatch(body, /var\(|color: red|light-dark|class="fill/);
+  }
+  assert.match(r.content, /role="img" aria-label="Two traces"/);
+  assert.doesNotMatch(r.content, /aria-hidden/);
 });

@@ -1047,8 +1047,8 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       ) {
         const diagram = staticDiagram(n);
         if (diagram) {
-          records.push({ source: diagram, diagram });
-          return pair(block(result.plain), block(diagram));
+          records.push(diagram);
+          return pair(block(result.plain), block(diagram.source));
         }
       }
       return result;
