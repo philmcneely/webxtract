@@ -147,7 +147,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Accuracy on 212 unseen articles</h2>
+            <h2>Accuracy on 62 unseen websites</h2>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
             <button class="chart-pill breakdown-btn" id="toggle-breakdown" aria-expanded="false">eng vs non-eng breakdown</button>
           </div>
@@ -155,8 +155,8 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="acc-grid"></div>
         <div class="breakdown-grid" id="acc-breakdown" hidden></div>
-        <figcaption class="chart-note">
-          Combined across 150 engineering blog posts (31 unseen publishers, including Meta, Canva, and Databricks) and 62 non-engineering articles (62 unseen websites across 13 topics). A page passes only if title and body match ≥90% of words, authors match exactly, and the publication date is exact.
+        <figcaption class="chart-note" id="acc-note">
+          62 human-audited unseen websites across 13 topics (0 host overlap). Title and body require ≥90% word overlap (F1 ≥ 0.90), authors require an exact name set, and dates require an exact calendar day. Clairic-Flash (9B) and Clairic (27B) ran on pre-stripped 8 KB inputs ($6.98 and $5.11 per 1k pages) and hit a 256-token output cap on full article bodies; webxtract ran locally on raw HTML ($0).
         </figcaption>
       </figure>
 
@@ -167,11 +167,11 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
             <h2>Speed on 62 unseen websites</h2>
             <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
           </div>
-          <span class="chart-hint">lower is better</span>
+          <span class="chart-hint">log scale · lower is better</span>
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Timed on the same 62 articles on Apple Silicon (warmed up, excluding HTML download). JEV (jev-latest) includes HTML prep plus cloud API round trip (777k tokens across 62 pages).
+          Timed on the same 62 unseen articles on Apple Silicon (warmed up, excluding HTML download; log10 axis). JEV (jev-latest) and Cloudflare Clairic-Flash (9B) / Clairic (27B) include compact HTML prep plus cloud API round trips.
         </figcaption>
       </figure>
 
@@ -186,7 +186,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          webxtract ships as a single self-contained bundle (210 KB raw / 98.8 KB gzipped / 88.6 KB brotli, including the 29.5 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies. JEV runs in the cloud and has no local weights.
+          webxtract ships as a single self-contained bundle (209 KB raw / 96.0 KB gzipped / 87.3 KB brotli, including 33.9 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies. JEV and Clairic (9B / 27B) run in the cloud and have no local weights.
         </figcaption>
       </figure>
     </section>

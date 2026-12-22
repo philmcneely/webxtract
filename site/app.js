@@ -13,22 +13,17 @@ const ENG_ROWS = [
 ];
 
 const NON_ENG_ROWS = [
-  { name: "webxtract", featured: true, all4: 77.4, title: 100.0, author: 83.9, date: 98.4, body: 90.3 },
-  { name: "Readability", all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
-  { name: "Trafilatura", all4: 45.2, title: 96.8, author: 74.2, date: 77.4, body: 87.1 },
-  { name: "Newspaper4k", all4: 41.9, title: 90.3, author: 59.7, date: 88.7, body: 79.0 },
-  { name: "JEV", all4: 41.9, title: 91.9, author: 67.7, date: 67.7, body: 75.8 },
-  { name: "Extractus", all4: 30.6, title: 79.0, author: 35.5, date: 80.6, body: 85.5 },
+  { name: "webxtract", featured: true, meta3: 87.1, all4: 82.3, title: 100.0, author: 87.1, date: 98.4, body: 91.9 },
+  { name: "Readability", meta3: 67.7, all4: 62.9, title: 96.8, author: 74.2, date: 85.5, body: 95.2 },
+  { name: "Clairic-Flash (9B)", noBody: true, meta3: 66.1, all4: 0.0, title: 91.9, author: 87.1, date: 80.6, body: 0.0 },
+  { name: "Clairic (27B)", noBody: true, meta3: 62.9, all4: 0.0, title: 96.8, author: 79.0, date: 77.4, body: 0.0 },
+  { name: "Trafilatura", meta3: 51.6, all4: 45.2, title: 96.8, author: 74.2, date: 77.4, body: 87.1 },
+  { name: "Newspaper4k", meta3: 51.6, all4: 41.9, title: 90.3, author: 59.7, date: 88.7, body: 79.0 },
+  { name: "JEV", meta3: 48.4, all4: 41.9, title: 88.7, author: 64.5, date: 64.5, body: 75.8 },
+  { name: "Extractus", meta3: 30.6, all4: 30.6, title: 79.0, author: 33.9, date: 80.6, body: 85.5 },
 ];
 
-const ACCURACY_ROWS = [
-  { name: "webxtract", featured: true, all4: 79.2, title: 98.1, author: 88.2, date: 96.7, body: 93.4 },
-  { name: "JEV", all4: 65.1, title: 95.3, author: 81.6, date: 82.1, body: 91.5 },
-  { name: "Readability", all4: 50.0, title: 85.4, author: 65.1, date: 67.0, body: 98.1 },
-  { name: "Trafilatura", all4: 40.6, title: 81.1, author: 62.7, date: 87.7, body: 90.1 },
-  { name: "Newspaper4k", all4: 39.6, title: 88.2, author: 53.8, date: 88.2, body: 84.9 },
-  { name: "Extractus", all4: 30.7, title: 70.3, author: 40.1, date: 78.3, body: 94.3 },
-];
+const ACCURACY_ROWS = NON_ENG_ROWS;
 
 const BREAKDOWN_GROUPS = [
   {
@@ -40,12 +35,13 @@ const BREAKDOWN_GROUPS = [
   {
     title: "Non-engineering blogs",
     count: "62 pages",
-    sub: "62 unseen websites across 13 topics",
+    sub: "62 unseen websites across 13 topics (incl. Clairic 9B & 27B)",
     rows: NON_ENG_ROWS,
   },
 ];
 
 const ACCURACY_METRICS = [
+  { key: "meta3", label: "All 3 Meta", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "all4", label: "All four", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "title", label: "Title", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
   { key: "author", label: "Author", max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"] },
@@ -54,17 +50,35 @@ const ACCURACY_METRICS = [
 ];
 
 const SPEED_METRICS = [
-  { key: "med", label: "Median / page", max: 240, ticks: ["0ms", "60ms", "120ms", "180ms", "240ms"], fmt: (v) => `${v.toFixed(2)}ms` },
-  { key: "total", label: "Total (62 pages)", max: 20000, ticks: ["0s", "5s", "10s", "15s", "20s"], fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${v}ms`) },
+  {
+    key: "med",
+    label: "Median / page",
+    log: true,
+    logMin: 1,
+    logMax: 30000,
+    ticks: ["1ms", "10ms", "100ms", "1s", "10s", "30s"],
+    fmt: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${v.toFixed(v < 10 ? 2 : 1)}ms`),
+  },
+  {
+    key: "total",
+    label: "Total (62 pages)",
+    log: true,
+    logMin: 100,
+    logMax: 2000000,
+    ticks: ["0.1s", "1s", "10s", "100s", "2000s"],
+    fmt: (v) => (v >= 60000 ? `${(v / 60000).toFixed(1)}m` : v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${Math.round(v)}ms`),
+  },
 ];
 
 const SPEED_ROWS = [
-  { name: "webxtract", featured: true, med: 4.68, total: 355 },
+  { name: "webxtract", featured: true, med: 4.37, total: 328 },
   { name: "Trafilatura", med: 8.28, total: 1707 },
   { name: "Extractus", med: 15.41, total: 1408 },
   { name: "Readability", med: 20.51, total: 1620 },
   { name: "JEV", med: 197.3, total: 14362 },
   { name: "Newspaper4k", med: 221.53, total: 18581 },
+  { name: "Clairic-Flash (9B)", med: 16129.4, total: 992700 },
+  { name: "Clairic (27B)", med: 21193.0, total: 1306600 },
 ];
 
 const SIZE_METRICS = [
@@ -73,14 +87,14 @@ const SIZE_METRICS = [
 ];
 
 const SIZE_ROWS = [
-  { name: "webxtract", featured: true, kb: 210, pkgs: 1 },
+  { name: "webxtract", featured: true, kb: 209, pkgs: 1 },
   { name: "Extractus", kb: 2865, pkgs: 16 },
   { name: "Readability", kb: 12874, pkgs: 40 },
   { name: "Trafilatura", kb: 27095, pkgs: 13 },
   { name: "Newspaper4k", kb: 42504, pkgs: 22 },
 ];
 
-let accKey = "all4";
+let accKey = "meta3";
 let showBreakdown = false;
 let speedKey = "med";
 let sizeKey = "kb";
@@ -120,7 +134,14 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
   const rowsHtml = sorted
     .map((r) => {
       const val = r[activeKey];
-      const pctW = Math.min(100, Math.max(0.6, (val / m.max) * 100));
+      let pctW;
+      if (m.log) {
+        const lo = Math.log10(m.logMin);
+        const hi = Math.log10(m.logMax);
+        pctW = Math.min(100, Math.max(2, ((Math.log10(Math.max(m.logMin, val)) - lo) / (hi - lo)) * 100));
+      } else {
+        pctW = val <= 0 ? 0 : Math.min(100, Math.max(0.6, (val / m.max) * 100));
+      }
       const delta = fmtDelta(r, val, base);
       const showInside = pctW > 76;
       return `
@@ -130,7 +151,7 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
             <div class="bar-fill ${r.featured ? "featured-fill" : ""}" style="width:${pctW.toFixed(2)}%"></div>
             ${delta ? `<span class="bar-delta" style="left:${showInside ? "8px" : pctW.toFixed(2) + "%"};${showInside ? "color:#fff;padding-left:0;" : ""}">${esc(delta)}</span>` : ""}
           </div>
-          <span class="bar-val">${esc(fmtVal(val, m))}</span>
+          <span class="bar-val">${esc(fmtVal(val, m, r))}</span>
         </div>`;
     })
     .join("");
@@ -155,9 +176,9 @@ function renderBreakdown() {
   el.innerHTML = BREAKDOWN_GROUPS.map((g) => {
     const best = {};
     for (const f of [...fields, "all4"]) {
-      best[f] = Math.max(...g.rows.map((r) => r[f]));
+      best[f] = Math.max(...g.rows.map((r) => (r.noBody && (f === "body" || f === "all4") ? -1 : r[f])));
     }
-    const sorted = [...g.rows].sort((a, b) => b.all4 - a.all4);
+    const sorted = [...g.rows].sort((a, b) => (b.all4 - a.all4) || ((b.meta3 || 0) - (a.meta3 || 0)));
     const bodyHtml = sorted
       .map(
         (r) => `
@@ -165,11 +186,16 @@ function renderBreakdown() {
         <td>${esc(r.name)}</td>
         <td>
           <div class="bd-all4-cell">
-            <div class="bd-mini-track"><div class="bd-mini-fill" style="width:${r.all4}%"></div></div>
-            <span class="bd-all4-val">${r.all4.toFixed(1)}%</span>
+            <div class="bd-mini-track"><div class="bd-mini-fill" style="width:${r.noBody ? 0 : r.all4}%"></div></div>
+            <span class="bd-all4-val">${r.noBody ? "—" : `${r.all4.toFixed(1)}%`}</span>
           </div>
         </td>
-        ${fields.map((f) => `<td class="${r[f] === best[f] ? "bd-best" : ""}">${r[f].toFixed(1)}%</td>`).join("")}
+        ${fields
+          .map((f) => {
+            if (r.noBody && f === "body") return `<td class="muted">—</td>`;
+            return `<td class="${r[f] === best[f] ? "bd-best" : ""}">${r[f].toFixed(1)}%</td>`;
+          })
+          .join("")}
       </tr>`,
       )
       .join("");
@@ -210,8 +236,9 @@ function renderBenchmarks() {
     },
     rows: ACCURACY_ROWS,
     higherIsBetter: true,
-    fmtVal: (v) => `${v.toFixed(1)}%`,
+    fmtVal: (v, m, r) => (r?.noBody && (accKey === "all4" || accKey === "body") ? "0.0%*" : `${v.toFixed(1)}%`),
     fmtDelta: (r, v, base) => {
+      if (r.noBody && (accKey === "all4" || accKey === "body")) return "256-tok cap (no body)";
       if (r.featured) {
         const best = Math.max(...ACCURACY_ROWS.map((x) => x[accKey]));
         return v >= best ? "best" : `${(v - best).toFixed(1)} pts`;
@@ -236,7 +263,7 @@ function renderBenchmarks() {
     fmtDelta: (r, v, base) => {
       if (r.featured) return "fastest";
       const ratio = v / base;
-      return `${ratio.toFixed(1)}× slower`;
+      return ratio >= 100 ? `${Math.round(ratio).toLocaleString()}× slower` : `${ratio.toFixed(1)}× slower`;
     },
   });
 
