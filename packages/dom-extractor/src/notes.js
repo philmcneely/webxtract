@@ -20,6 +20,20 @@ export function collectNotes(all) {
     const a = n.attrs,
       c = cls(n);
     if (a.id || a.name) targets.set(a.id || a.name, n);
+    if (c === "footnote-footer" && kids(n)[0]?.tag === "a")
+      skip.add(kids(n)[0]);
+    if (c === "footnote-body-heading") {
+      const marker = kids(n)[0],
+        siblings = kids(n.parent),
+        body = siblings[siblings.indexOf(n) + 1];
+      if (marker?.attrs.id && body?.tag === "p") {
+        inline.set(marker, body);
+        skip.add(n);
+        skip.add(marker);
+      }
+    }
+    if (a["data-type"] === "footnote" && kids(n)[0]?.tag === "sup")
+      skip.add(kids(n)[0]);
     if (c === "footdef") {
       const anchor = find(n, (q) => q.attrs.id);
       if (anchor) targets.set("label-" + anchor.attrs.id, n);
@@ -86,10 +100,39 @@ export function collectNotes(all) {
       } else if (part) part.children.push(ch);
     }
   }
+  for (const [marker, body] of inline)
+    if (skip.has(marker) && marker.attrs.id) targets.set(marker.attrs.id, body);
   for (const n of all) {
     if (skip.has(n)) continue;
     const a = n.attrs,
       p = n.parent;
+    if (cls(n) === "footnoteref" && a.id?.startsWith("footnoteref-")) {
+      connect(n, targets.get(a.id.replace("footnoteref-", "footnote-")));
+      continue;
+    }
+    if (
+      n.tag === "sup" &&
+      cls(n) === "footnote-ref" &&
+      /^ft-\d+$/.test(p.attrs.id)
+    ) {
+      connect(p, targets.get("fn" + norm(text(n))));
+      continue;
+    }
+    if (
+      n.tag === "a" &&
+      a["data-type"] === "noteref" &&
+      a.href?.includes("#")
+    ) {
+      connect(n, targets.get(a.href.split("#")[1]));
+      continue;
+    }
+    if (
+      n.tag === "a" &&
+      n.classes().includes("footnote-reference") &&
+      a.href?.startsWith("#") &&
+      !targets.has(a.href.slice(1))
+    )
+      skip.add(n);
     if (inline.has(n)) {
       connect(n, inline.get(n));
       continue;

@@ -1,3 +1,5 @@
+import { documentHtml } from "./document-html.js";
+import { documentMetadata, countWords } from "./document-metadata.js";
 import { discussionContent } from "./discussions.js";
 import { BLOCK_TAGS } from "./html-tree.js";
 import {
@@ -19,6 +21,8 @@ import { equation, mathText, mathMarkdown } from "./equations.js";
 import { collectNotes } from "./notes.js";
 
 function selectRoot(all, root) {
+  const post = all.find((n) => n.attrs.id === "postContent");
+  if (post) return post;
   const feed = all.filter((n) => /\bfeedCommentBody-/.test(cls(n)));
   if (feed.length) {
     const title = norm(text(all.find((n) => n.tag === "title"))).toLowerCase();
@@ -51,11 +55,15 @@ function selectRoot(all, root) {
   const issue = all.find((n) => n.attrs["data-testid"] === "issue-body");
   if (issue) return issue;
   const primary = all.find((n) =>
-    /(?:^|\s)(?:js-article-content|article-text|css-article|single_post__content|markdown-preview-view|letter-body|mw-parser-output)(?:\s|$)/.test(
+    /(?:^|\s)(?:mdx-content|js-article-content|article-text|css-article|single_post__content|markdown-preview-view|letter-body|mw-parser-output)(?:\s|$)/.test(
       cls(n),
     ),
   );
   if (primary) return primary;
+  const newsletter = all.find(
+    (n) => n.classes().includes("markup") && n.classes().includes("body"),
+  );
+  if (newsletter) return newsletter;
   const articles = all.filter((n) => n.tag === "article");
   if (articles.length === 1) return articles[0];
   const page = all.find((n) => n.attrs.id === "page-content");
@@ -76,15 +84,26 @@ function ignored(n) {
     )
   )
     return true;
+  if (/^(?:digestPostEmbed-|infobox\b)/.test(c)) return true;
+  if (/(?:^|\s)(?:md|lg|xl):hidden(?:\s|$)/.test(c)) return true;
+  if (
+    n.tag === "p" &&
+    /(?:^|\s)hidden\s/.test(c) &&
+    /\b(?:md|lg|xl):(?:block|inline|flex|grid)(?:\s|$)/.test(c) &&
+    !a.hidden &&
+    !a.style?.includes("display:none")
+  )
+    return false;
   if (/^(tooltip|navigation|banner|contentinfo|dialog)$/.test(a.role))
     return true;
   if (
-    /(?:^|\s)(?:gutter|sidenote|gmail_quote|gmail_signature|a6S|ltx_note_outer|top-comment|timezone-widget|frontMatter|backlinks|css-newsletter|articleList\S*|comments-widget)(?:\s|$)/i.test(
+    /(?:^|\s)(?:mw-editsection|ad-unit|display-ad|blog-metadata|story-list|button-wrapper|footnotes-footer|footnotes-heading|dateline|jumpto|gutter|sidenote|gmail_quote|gmail_signature|a6S|ltx_note_outer|top-comment|timezone-widget|frontMatter|backlinks|css-newsletter|articleList\S*|comments-widget)(?:\s|$)/i.test(
       c,
     )
   )
     return true;
-  if (/(?:^|[-_])(?:sidebar|footer)$/.test(a.id)) return true;
+  if (/(?:^|[-_])(?:sidebar|footer|feedback-widget|toc-header)$/.test(a.id))
+    return true;
   if (
     t === "section" &&
     (/^\s*(related (?:posts|articles)|more stories)/i.test(norm(text(n))) ||
@@ -172,9 +191,9 @@ function picture(n, base) {
 function articleRange(main, all, root, model, blocks, notes) {
   const picked = model.bodyBlockIds.map((i) => blocks[i]);
   const explicit =
-    /\b(js-article-content|feedCommentBody|mw-parser-output|letter-body)\b/.test(
+    /\b(single_post__content|mdx-content|js-article-content|feedCommentBody|mw-parser-output|letter-body)\b/.test(
       cls(main),
-    ) || main.attrs.id === "page-content";
+    ) || ["postContent", "page-content"].includes(main.attrs.id);
   const article =
     !explicit &&
     model.isArticle &&
@@ -212,6 +231,12 @@ function articleRange(main, all, root, model, blocks, notes) {
           "address",
           "header",
         ].includes(b.tag)
+      )
+        continue;
+      if (
+        /^(?:caption|callout-title|callout-indicator|heading|heading-anchor)$/.test(
+          cls(b.element),
+        )
       )
         continue;
       if (b.element.nodeId < lo || b.element.nodeId > hi) continue;
@@ -270,8 +295,11 @@ function announcement(data, base, embeds) {
   for (const m of body.matchAll(
     /\[url="?([^"\]]+)"?\]([^\[]*)\[\/url\]|\[previewyoutube="?([\w-]+)[^\]]*\]|\[\/?[\w*]+(?:=[^\]]*)?\]/gi,
   )) {
-    const before = body.slice(offset, m.index);
-    parts.push(pair(before, escape(before)));
+    const before =
+      m[3] || m[0] === "[/p]"
+        ? body.slice(offset, m.index).replace(/\n+$/, "\n")
+        : body.slice(offset, m.index);
+    parts.push(pair(before, escape(before).replace(/\r?\n/g, "  \n")));
     if (m[1]) {
       const href = urlOf(m[1], base, true),
         label = escape(m[2]);
@@ -279,7 +307,12 @@ function announcement(data, base, embeds) {
     } else if (m[3]) {
       const src = "https://www.youtube.com/watch?v=" + m[3];
       embeds.push({ src });
-      parts.push(pair("", block("![](" + src + ")")));
+      parts.push(
+        pair(
+          "",
+          (before.endsWith("\n") ? "\n" : "\n\n") + "![](" + src + ")\n\n",
+        ),
+      );
     }
     offset = m.index + m[0].length;
   }
@@ -287,12 +320,22 @@ function announcement(data, base, embeds) {
   return join(parts);
 }
 
-export function documentContent(root, url, model, blocks) {
+export function documentContent(root, url, model, blocks, meta, schema) {
   // The article pipeline strips asides and scripts for speed. Here we also
   // need off-page notes, math sources and alternate image URLs.
   const all = Array.from(root.iterElements());
-  const base = urlOf(all.find((n) => n.tag === "base")?.attrs.href, url) || url;
+  const { base, fields } = documentMetadata(all, url, meta, schema, model);
   const notes = collectNotes(all);
+  const citations = new Map();
+  const citationIds = new Map();
+  for (const n of all) {
+    if (n.attrs["data-testid"] !== "webpage-citation-pill") continue;
+    const href = urlOf(find(n, (q) => q.tag === "a")?.attrs.href, base);
+    if (!/^https?:/.test(href)) continue;
+    if (!citations.has(href))
+      citations.set(href, notes.definitions.size + citations.size + 1);
+    citationIds.set(n, citations.get(href));
+  }
   const { main, bounds } = articleRange(
     selectRoot(all, root),
     all,
@@ -308,22 +351,100 @@ export function documentContent(root, url, model, blocks) {
     footnotes = [];
   const firstHeading = find(main, (n) => n.tag === "h1");
   const title = norm(text(all.find((n) => n.tag === "title"))).toLowerCase();
-  const heading = norm(text(firstHeading)).toLowerCase();
+  const heading = norm(text(firstHeading))
+    .toLowerCase()
+    .replace(/[¶#🔗]+$/u, "")
+    .trim();
+  const og = norm(
+    all.find((n) => n.attrs.property === "og:title")?.attrs.content || "",
+  ).toLowerCase();
+  const pageName = title || og;
+  // Only keep a second, distinct heading. A long suffix can be part of the title.
+  const remainder = pageName.startsWith(heading)
+    ? pageName.slice(heading.length)
+    : "";
+  const suffix = remainder.match(/^\s+([-–—|/·])\s+(.+)$/);
+  const suffixWords = suffix?.[2].split(/\s+/).length || 0;
+  const sectionName = heading.split(/\s+/).length;
+  const isSite =
+    suffix &&
+    (suffix[2] === meta.ogSiteName?.toLowerCase() ||
+      (/[-–—]/.test(suffix[1])
+        ? suffixWords < 3 && sectionName > suffixWords
+        : suffixWords <= 3 && sectionName >= 2 * suffixWords));
+  const genericTitle = /^(?:chatgpt|untitled)$|footnote-definition/i.test(
+    pageName,
+  );
   const keepHeading =
-    heading && title && !title.includes(heading) && !/^https?:/.test(heading);
+    !firstHeading?.classes().includes("page-header") &&
+    !og.includes("{{") &&
+    heading &&
+    pageName &&
+    !genericTitle &&
+    pageName !== heading &&
+    og !== heading &&
+    !isSite &&
+    !/^https?:/.test(heading);
   let lastImage = "";
   const used = new Set();
+  const listNumbers = new Map();
   const renderChildren = (n) => {
+    if (n.tag === "ol") {
+      let number = Number.parseInt(n.attrs.start, 10) || 1;
+      for (const item of kids(n))
+        if (item.tag === "li") listNumbers.set(item, number++);
+    }
     const parts = [];
     let tail = false;
     for (const child of n.children) {
-      if (child.tag && /^h[1-6]$/.test(child.tag)) {
+      if (
+        child.tag &&
+        (/^h[1-6]$/.test(child.tag) || child.classes().includes("mw-heading"))
+      ) {
         const label = norm(text(child));
         tail =
+          (label === "Next Steps" &&
+            n.classes().includes("mdx-content") &&
+            find(n, (q) => q.classes().includes("card-group"))) ||
           /^(?:further reading|related articles|see also)$/i.test(label) ||
           (/^references$/i.test(label) && !!notes.definitions.size);
       }
-      if (!tail) parts.push(render(child));
+      if (tail) continue;
+      if (
+        typeof child === "string" &&
+        /^[\p{L}\p{N}]/u.test(child) &&
+        parts.at(-1)?.md.match(/\[\^\d+\]$/)
+      )
+        parts.push(pair(" "));
+      if (
+        typeof child === "string" &&
+        !child.trim() &&
+        /^(?:span|small)$/.test(n.tag) &&
+        n.classes().includes("container")
+      )
+        continue;
+      if (
+        typeof child === "string" &&
+        !child.trim() &&
+        /^(?:ul|ol)$/.test(n.tag)
+      )
+        continue;
+      if (
+        typeof child === "string" &&
+        child.startsWith("،") &&
+        parts.at(-1)?.md.endsWith("**")
+      )
+        parts.push(pair(" "));
+      const part = render(child);
+      if (
+        child.tag === "span" &&
+        child.classes().includes("tooltip-trigger") &&
+        part.md &&
+        !parts.at(-1)?.md.endsWith(" ") &&
+        parts.at(-1)?.md.match(/[^\s]$/)
+      )
+        part.md = " " + part.md;
+      parts.push(part);
     }
     return join(parts);
   };
@@ -335,12 +456,24 @@ export function documentContent(root, url, model, blocks) {
     }
     const { tag: t, attrs: a } = n,
       c = cls(n);
-    if (!inDiscussion && !inNote && bounds.has(n)) return pair();
+    if (
+      !inDiscussion &&
+      !inNote &&
+      bounds.has(n) &&
+      !(n === firstHeading && keepHeading && n.parent === main) &&
+      !n.classes().includes("single_post__excerpt")
+    )
+      return pair();
     if (
       n.depth > 160 ||
       (!isNote && (notes.skip.has(n) || notes.definitions.has(n)))
     )
       return pair();
+    if (citationIds.has(n)) {
+      const id = citationIds.get(n);
+      used.add(id);
+      return pair(" [" + id + "] ", "[^" + id + "]");
+    }
     if (notes.refs.has(n)) {
       const number = notes.refs.get(n);
       used.add(number);
@@ -348,9 +481,23 @@ export function documentContent(root, url, model, blocks) {
     }
     const eq = equation(n);
     if (eq) {
+      if (
+        t === "math" &&
+        n.ancestors().some((v) => /\bltx_equation(?:group)?\b/.test(cls(v)))
+      )
+        eq.display = true;
       equations.push(eq);
       const s = mathMarkdown(eq);
       return pair(" " + eq.latex + " ", s);
+    }
+    if (
+      t === "table" &&
+      /\bltx_(?:equation|equationgroup|eqn_table)\b/.test(c)
+    ) {
+      const formulae = Array.from(n.iterElements()).filter(
+        (q) => q.tag === "math",
+      );
+      if (formulae.length) return join(formulae.map((q) => render(q)));
     }
     if (t === "iframe") {
       let src = urlOf(a.src, base);
@@ -370,19 +517,221 @@ export function documentContent(root, url, model, blocks) {
       embeds.push({ src });
       return pair("", block("![](" + src + ")"));
     }
+    if (
+      t === "span" &&
+      n.classes().includes("sr-only") &&
+      /^[+/]$/.test(text(n)) &&
+      n.ancestors().some((q) => /\b(?:sfrac|frac)\b/.test(cls(q)))
+    )
+      return pair(text(n));
+    if (
+      t === "span" &&
+      n.classes().includes("sr-only") &&
+      /^\d+ out of \d+$/.test(norm(text(n)))
+    )
+      return pair(norm(text(n)));
+    if (
+      t === "span" &&
+      a["aria-hidden"] === "true" &&
+      n.parent.children.some(
+        (q) =>
+          q.tag === "span" &&
+          q.classes().includes("sr-only") &&
+          /^\d+ out of \d+$/.test(norm(text(q))),
+      )
+    )
+      return pair();
+    const sr = t === "a" && find(n, (v) => v.classes().includes("sr-only"));
+    if (sr) {
+      if (!/[\p{L}\p{N}]/u.test(text(n).replace(text(sr), ""))) {
+        const label = norm(text(sr)),
+          href = urlOf(a.href, base, true);
+        return pair(
+          label,
+          href ? "[" + escape(label) + "](" + href + ")" : escape(label),
+        );
+      }
+    }
+    if (
+      t === "a" &&
+      n.classes().includes("ltx_ref") &&
+      a.href?.startsWith("#") &&
+      /^(?:#S|#A|#eq)/.test(a.href)
+    )
+      return renderChildren(n);
     if (n !== main && !isNote && ignored(n)) return pair();
     if (c.includes("not-machine:hidden") && n.parent?.tag.match(/^h[1-6]$/))
       return pair();
     if (t === "a" && a.href?.startsWith("#") && /^[↩↵]/.test(text(n)))
       return pair();
     if (n === firstHeading && !keepHeading) return pair();
+    if (
+      t === "div" &&
+      n.parent === firstHeading?.parent &&
+      n.nodeId > firstHeading.nodeId &&
+      kids(n).length === 2 &&
+      model.authors.length &&
+      model.authors.every((name) => text(n).includes(name)) &&
+      /\b\d{4}\b/.test(text(n)) &&
+      text(n).length < 240
+    )
+      return pair();
+    if (
+      t === "p" &&
+      /^For more on this topic$/i.test(norm(text(n))) &&
+      find(n.parent, (q) => /^digestPostEmbed-/.test(cls(q)))
+    )
+      return pair();
+    if (t === "span" && /^citation/.test(c) && a["aria-hidden"] === "true")
+      return pair();
+    if (
+      t === "a" &&
+      n.classes().includes("heading-anchor") &&
+      norm(text(n)).length > 1
+    )
+      return renderChildren(n);
+    if (
+      /^h[1-6]$/.test(t) &&
+      /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2}, \d{4}$/.test(
+        norm(text(n)),
+      )
+    )
+      return pair();
+    if (
+      t === "p" &&
+      find(n, (v) => v.tag === "time" && norm(text(n)) === norm(text(v)))
+    )
+      return pair();
+    if (
+      t === "div" &&
+      /\[&_p\]:/.test(c) &&
+      n.parent?.tag === "article" &&
+      n === kids(n.parent).at(-1) &&
+      !kids(n).length &&
+      norm(text(n)).length < 60
+    )
+      return pair();
+    if (
+      t === "div" &&
+      n.classes().includes("muted") &&
+      /^(?:linked mentions|backlinks)$/i.test(norm(text(n)))
+    )
+      return pair();
+    if (
+      t === "div" &&
+      n.classes().includes("desktop-container") &&
+      find(n, (q) => q.attrs.id?.includes("toc-header"))
+    )
+      return pair();
+    if (
+      t === "div" &&
+      n.classes().includes("mobile-container") &&
+      find(n, (q) => q.classes().includes("collapse-header"))
+    )
+      return pair();
+    if (
+      t === "span" &&
+      /^text-sm\b/.test(c) &&
+      /^[\w+#.-]{1,22}$/.test(text(n)) &&
+      n
+        .ancestors()
+        .slice(0, 3)
+        .some((v) =>
+          find(
+            v,
+            (q) => q.tag === "code" && cls(q).includes("language-" + text(n)),
+          ),
+        )
+    )
+      return pair();
+    if (t === "a" && /^\s*\d+ (?:Likes|Shares)\s*$/i.test(text(n)))
+      return pair();
+    if (t === "div" && n.classes().includes("CodeTabGroup")) {
+      const blocks = Array.from(n.iterElements()).filter(
+        (v) => v.tag === "pre",
+      );
+      if (blocks.length) return join(blocks.map((pre) => render(pre)));
+    }
+    if (t === "ul" && find(n, (v) => v.tag === "ul")) {
+      const links = Array.from(n.iterElements()).filter((v) => v.tag === "a");
+      if (
+        links.length >= 4 &&
+        links.every((v) => v.attrs.href?.startsWith("#"))
+      )
+        return pair();
+    }
+    if (
+      t === "a" &&
+      a.href?.startsWith("#") &&
+      find(n, (q) => /^h[1-6]$/.test(q.tag))
+    )
+      return renderChildren(n);
+    if (
+      /(?:^|\s)(?:permalink-widget|headerlink|heading-anchor|footnote-definition-label|upper-deck|breadcrumb|date-label|mw-cite-backlink)(?:\s|$)/i.test(
+        c,
+      )
+    )
+      return pair();
+    if (
+      /^(?:meta|date)$/.test(c) &&
+      /^\s*(?:[A-Z][a-z]+ \d|[0-9])/i.test(text(n))
+    )
+      return pair();
+    if (
+      t === "div" &&
+      !kids(n).length &&
+      /^\s*(?:Pinned|\d+ (?:Likes|Shares))\s*$/i.test(text(n))
+    )
+      return pair();
+    if (t === "div" && /\bactions\b/.test(c) && n.parent?.tag.match(/^h\d$/))
+      return pair();
+    if (
+      t === "a" &&
+      /^#/.test(a.href) &&
+      /^(?:#|¶|🔗|\u00a7)$/.test(norm(text(n)))
+    )
+      return pair();
+    if (
+      t === "h1" &&
+      n !== firstHeading &&
+      heading === norm(text(n)).toLowerCase()
+    )
+      return pair();
+    if (t === "div" && /^text-sm\b/.test(c) && /^Blog$/i.test(norm(text(n))))
+      return pair();
+    if (t === "div" && c === "footnote-definition" && isNote)
+      return renderChildren(n);
+
     if (a["data-partnereventstore"]) {
       const body = announcement(a["data-partnereventstore"], base, embeds);
       if (body) return body;
     }
     if (t === "noscript" && !find(n, (q) => q.tag === "img")) return pair();
+    if (
+      t === "div" &&
+      n.classes().includes("Box-header") &&
+      n.parent.classes().includes("Box--condensed") &&
+      find(n.parent, (v) => v.classes().includes("js-file-line-container"))
+    )
+      return pair();
     if (t === "img") {
-      const image = picture(n, base);
+      let image = picture(n, base);
+      if (
+        image &&
+        !image.alt &&
+        a.srcset &&
+        !a.src &&
+        n.parent.tag === "figure"
+      ) {
+        const sibling = kids(n.parent).find(
+          (q) =>
+            q.tag === "img" &&
+            q.attrs.alt &&
+            q.attrs.src &&
+            a.srcset.includes(q.attrs.src),
+        );
+        if (sibling) image = picture(sibling, base) || image;
+      }
       if (!image) return pair();
       // Collapse thumbnail and lightbox copies while keeping repeated inline figures.
       const key = image.src.replace(
@@ -393,11 +742,21 @@ export function documentContent(root, url, model, blocks) {
       lastImage = key;
       images.push(image);
       const caption =
-        n.parent.tag === "noscript" && image.alt ? block(image.alt) : "";
+        image.alt &&
+        (n.parent.tag === "noscript" ||
+          (n.parent.tag === "figure" &&
+            n.parent.parent?.tag === "blockquote" &&
+            !find(n.parent, (q) => q.tag === "figcaption")))
+          ? block(image.alt)
+          : "";
+      const markup = "![" + escape(image.alt) + "](" + image.src + ")";
       return pair(
         caption || " ",
-        block("![" + escape(image.alt) + "](" + image.src + ")") +
-          escape(caption),
+        (n.parent.tag === "p" ||
+        (n.parent.tag === "article" &&
+          kids(n.parent).some((q) => q !== n && q.tag === "img"))
+          ? markup
+          : block(markup)) + escape(caption),
       );
     }
     if (t === "svg") {
@@ -407,8 +766,18 @@ export function documentContent(root, url, model, blocks) {
         .join(" ");
       return pair(s, escape(s));
     }
+    if (
+      t === "br" &&
+      n.parent.tag === "p" &&
+      kids(n.parent).filter((q) => q.tag === "img").length >= 2
+    )
+      return pair("\n", "\n\n");
     if (t === "br") return pair("\n", "  \n");
     if (t === "hr") return pair("\n", block("---"));
+    if (t === "div" && n.classes().includes("code-block") && !a["data-lang"]) {
+      const pre = find(n, (v) => v.tag === "pre");
+      if (pre) return render(pre);
+    }
     if (t === "div" && n.classes().includes("example")) {
       const lines = kids(n);
       if (
@@ -439,23 +808,42 @@ export function documentContent(root, url, model, blocks) {
     }
     if (
       t === "table" &&
-      !find(n, (q) => (q !== n && q.tag === "table") || q.tag === "pre")
+      !find(
+        n,
+        (q) =>
+          q !== n &&
+          (q.tag === "table" || /^(?:gutter|lntd|rouge-gutter)\b/.test(cls(q))),
+      )
     ) {
+      const caption = kids(n).find((v) => v.tag === "caption");
       const rows = Array.from(n.iterElements())
-        .filter((v) => v.tag === "tr")
+        .filter(
+          (v) =>
+            v.tag === "tr" ||
+            (v.tag === "thead" && kids(v).some((q) => q.tag === "th")),
+        )
         .map((v) =>
           kids(v)
             .filter((q) => q.tag === "td" || q.tag === "th")
             .map((q) => cleaned(renderChildren(q))),
         )
         .filter((row) => row.length);
+      if (rows.length && !rows.some((row) => row.some((cell) => cell.md)))
+        return pair();
       if (rows.length) {
         const cols = rows.reduce((v, r) => Math.max(v, r.length), 0);
+        if (cols === 1 && !find(n, (q) => q.tag === "th" || q.tag === "math"))
+          return join(rows.flat(), "\n\n");
         const table = rows.map(
           (row) =>
             "| " +
             row
-              .map((p) => p.md.replace(/\|/g, "\\|").replace(/\n+/g, "<br>"))
+              .map((p) =>
+                p.md
+                  .replace(/\|/g, "\\|")
+                  .replace(/^```[\s\S]*?^```$/gm, (m) => m.replace(/\n/g, " "))
+                  .replace(/ *\n+/g, "<br>"),
+              )
               .join(" | ") +
             " |",
         );
@@ -465,16 +853,33 @@ export function documentContent(root, url, model, blocks) {
           block(
             rows.map((row) => row.map((p) => p.plain).join(" ")).join("\n"),
           ),
-          block(table.join("\n")),
+          (caption ? block(norm(renderChildren(caption).md)) : "") +
+            block(table.join("\n")),
         );
       }
     }
     const p = renderChildren(n);
     let { plain, md } = p;
     if (!md.trim()) return p;
+    if (
+      t === "span" &&
+      (n.classes().includes("tooltip-trigger") ||
+        (n.classes().includes("container") && find(n, (v) => v.tag === "sub")))
+    )
+      return pair(plain.trim(), md.trim());
     if (t === "a") {
+      if (n.ancestors().some((n) => /^h[1-6]$/.test(n.tag))) return p;
       if (md.includes("![")) {
         const dest = urlOf(a.href, base, true);
+        if (
+          dest &&
+          n.parent.tag === "p" &&
+          norm(text(n.parent)) &&
+          n.parent.children.some(
+            (part) => typeof part === "string" && part.trim(),
+          )
+        )
+          return pair(plain, "[" + md.trim() + "](" + dest + ") ");
         return pair(
           plain,
           dest ? block("[" + md.trim() + "](" + dest + ")") : md,
@@ -499,32 +904,82 @@ export function documentContent(root, url, model, blocks) {
         /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(plain) ||
         /zh|ja/.test(all[0]?.attrs.lang);
       const gap = spaced ? " " : "";
-      const href = urlOf(a.href, base, true);
+      const href = (
+        a.href?.startsWith("#")
+          ? urlOf(a.href, null, true)
+          : urlOf(a.href, base, true)
+      )
+        .replace(/%28/gi, "\\(")
+        .replace(/%29/gi, "\\)");
       return pair(
         gap + plain + gap,
-        href ? gap + "[" + md.trim() + "](" + href + ")" + gap : md,
+        href
+          ? gap +
+              "[" +
+              md.trim() +
+              "](" +
+              href +
+              (a.title && !/[<>"\n\\]/.test(a.title)
+                ? ' "' + a.title + '"'
+                : "") +
+              ")" +
+              gap
+          : md,
       );
     }
+    if (
+      ["b", "strong", "i", "em", "code"].includes(t) &&
+      n.ancestors().some((n) => /^h[1-6]$/.test(n.tag))
+    )
+      return p;
     if (t === "b" || t === "strong")
       return pair(plain, "**" + md.trim() + "**");
     if (t === "i" || t === "em") return pair(plain, "*" + md.trim() + "*");
+    if (
+      t === "sub" ||
+      (t === "sup" &&
+        (/ltx_/.test(c) || (n.parent.tag === "blockquote" && /^\d+$/.test(md))))
+    )
+      return pair(plain, "<" + t + ">" + md + "</" + t + ">");
     if (t === "del" || t === "s") return pair(plain, "~~" + md.trim() + "~~");
     if (t === "li" && !isNote)
       return pair(
         "\n" + plain.trim(),
         "\n" +
-          (n.parent.tag === "ol" ? "1. " : "- ") +
-          md.trim().replace(/\n/g, "\n  "),
+          (listNumbers.has(n) ? listNumbers.get(n) + ". " : "- ") +
+          md
+            .trim()
+            .replace(/ *\n(?:[ \t]*\n)+(?= *[-*] | *\d+\. )/g, "\n")
+            .replace(/ *\n(?:[ \t]*\n)+/g, "\n\n")
+            .replace(/\n(?=[^\n])/g, "\n\t"),
       );
     if (/^h[1-6]$/.test(t))
-      md = "#".repeat(Math.max(2, +t[1])) + " " + md.trim();
+      md =
+        "#".repeat(Math.max(2, +t[1])) +
+        " " +
+        norm(md).replace(/^(\d+)\.(?= )/, "$1\\.");
     const kind =
       a["data-callout"] ||
       c.match(
-        /\b(?:alert-|admonition\s+)(info|warning|danger|success|tip|note|caution|important|error)\b/i,
+        /\b(?:callout-|alert-|admonition\s+)(info|warning|danger|success|tip|note|caution|important|error)\b/i,
       )?.[1];
     if (kind || t === "blockquote") {
-      const label = kind ? "[!" + escape(kind) + "] " : "";
+      if (t === "blockquote" && n.ancestors().some((q) => q.tag === "td"))
+        md = md
+          .replace(/(  \n){3,}/g, "  \n  \n")
+          .replace(/\n +(?=\S)/g, "\n")
+          .replace(/\)  +(?=\S)/g, ") ")
+          .replace(/(  \n  \n)\s*---/g, "$1---");
+
+      const label = kind
+        ? "[!" +
+          escape(kind) +
+          "]" +
+          (/^[+-]$/.test(a["data-callout-fold"])
+            ? a["data-callout-fold"]
+            : "") +
+          " "
+        : "";
       if (
         kind &&
         !find(n, (q) =>
@@ -537,12 +992,28 @@ export function documentContent(root, url, model, blocks) {
         md = title + "\n" + md.trim();
         plain = title + " " + plain;
       }
+      if (kind && find(n, (q) => q.classes().includes("callout-indicator"))) {
+        const title = norm(
+          text(find(n, (q) => q.classes().includes("callout-title"))),
+        );
+        if (title && !md.trim().startsWith(title)) md = title + "\n" + md;
+      }
+      if (kind) md = md.trim().replace(/\s*\n\s*/g, "\n");
       return pair(
         block((kind || "") + " " + plain),
-        block((label + md.trim()).replace(/^/gm, "> ")),
+        block(
+          (
+            label +
+            md
+              .trim()
+              .replace(/  \n *  \n */g, "  \n  \n")
+              .replace(/(?<! )\n\s*\n/g, "\n\n")
+          ).replace(/^/gm, "> "),
+        ),
       );
     }
-    if (BLOCK_TAGS.has(t)) return pair(block(plain.trim()), block(md.trim()));
+    if (BLOCK_TAGS.has(t) || a["data-as"] === "p")
+      return pair(block(plain.trim()), block(md.trim()));
     return pair(plain, md);
   }
   const thread = discussionContent(all, base, render);
@@ -550,26 +1021,102 @@ export function documentContent(root, url, model, blocks) {
   const letter =
     cls(main).split(" ").includes("letter-body") &&
     kids(main.parent).find((n) => n.classes().includes("email-meta"));
+  const intro = all.find((n) => n.classes().includes("single_post__excerpt"));
   const content =
-    thread || (letter ? join([render(letter), render(main)]) : render(main));
+    thread ||
+    (letter
+      ? join([render(letter), render(main)])
+      : intro && main.classes().includes("single_post__content")
+        ? join([render(intro), render(main)])
+        : render(main));
+  // Some layouts separate the main heading from the selected article container.
+  if (!thread && (!firstHeading || bounds.has(firstHeading))) {
+    const header = all.find(
+      (n) =>
+        n.tag === "h1" &&
+        (n.nodeId < main.nodeId || n === firstHeading) &&
+        n.classes().includes("elementor-heading-title"),
+    );
+    if (
+      header &&
+      norm(text(header)) &&
+      !title.includes(norm(text(header)).toLowerCase()) &&
+      !content.md.includes(norm(text(header)))
+    )
+      content.md = block("## " + escape(norm(text(header)))) + content.md;
+  }
+  if (
+    used.size &&
+    !all.some(
+      (n) => n.attrs.id === "footnote-label" && n.classes().includes("sr-only"),
+    )
+  ) {
+    content.md = content.md.replace(
+      /(?:\s*(?:---|#{1,6} (?:Footnotes|Notes|Endnotes)))+\s*$/i,
+      "",
+    );
+    content.plain = content.plain.replace(
+      /\n\s*(?:Footnotes|Notes|Endnotes)\s*$/i,
+      "",
+    );
+  }
+  if (
+    used.size &&
+    all.some(
+      (n) => n.attrs.id === "footnote-label" && n.classes().includes("sr-only"),
+    ) &&
+    !/## Footnotes\s*$/.test(content.md)
+  )
+    content.md += block("## Footnotes");
+  if (
+    used.size &&
+    all.some(
+      (n) =>
+        /^(?:footnotes|footnotes-segment)$/.test(cls(n)) &&
+        kids(n)[0]?.tag === "hr",
+    )
+  )
+    content.md += block("---");
+  const markdownBody = content.md;
   for (const [def, number] of notes.definitions) {
-    if (!used.has(number)) continue;
+    if (
+      !used.has(number) &&
+      !(
+        def.attrs.id?.startsWith("cite_note") &&
+        main.classes().includes("mw-parser-output")
+      )
+    )
+      continue;
     inNote = true;
     let p = cleaned(render(def, true));
     for (const next of notes.continuations.get(def) || [])
       p = cleaned(join([p, render(next, true)]));
+    if (cls(def) === "footnote-footer")
+      p = pair(p.plain.replace(/^\.\s*/, ""), p.md.replace(/^\.\s*/, ""));
     if (!p.plain && !p.md) continue;
     footnotes.push({ number, text: p.plain, markdown: p.md });
     content.plain += block("[" + number + "] " + p.plain);
-    content.md += block("[^" + number + "]: " + p.md.replace(/\n/g, "\n    "));
+    content.md += block("[^" + number + "]: " + p.md);
   }
+  for (const [href, number] of citations) {
+    if (!used.has(number)) continue;
+    const label = new URL(href).hostname.replace(/^www\./, "");
+    const markdown = "[" + escape(label) + "](" + href + ")";
+    content.md += block("[^" + number + "]: " + markdown);
+    content.plain += block("[" + number + "] " + label);
+    footnotes.push({ number, text: label, markdown });
+  }
+  content.md = content.md
+    .trim()
+    .replace(/^---\s*\n/, "")
+    .replace(
+      /\n\s*---\s*\n\s*---\s*\n/g,
+      main.classes().includes("markup") ? "\n\n---\n\n" : "\n\n",
+    )
+    .replace(/(?:\n\s*(?:---|#{1,6} [^\n]+))+\s*$/, "")
+    .replace(/(\!\[[^\n]*?\]\([^\s]+?\))\n{3,} +\n+(?=!\[)/g, "$1 ");
   let { plain, md } = cleaned(content);
-  const lead = all.find(
-    (n) =>
-      n.tag === "meta" &&
-      /^(og:image|twitter:image)$/i.test(n.attrs.property || n.attrs.name),
-  );
-  const image = urlOf(lead?.attrs.content, base) || images[0]?.src || null;
+  const image = fields.image || images[0]?.src || null;
   if (
     image &&
     !images.length &&
@@ -579,8 +1126,49 @@ export function documentContent(root, url, model, blocks) {
     images.push({ src: image, alt: "" });
     md += block("![](" + image + ")").trimEnd();
   }
+  // Preserve the model's prose selection for long articles. Short pages,
+  // structured content and threads rely on the document renderer. A large
+  // length discrepancy suggests a missed section or competing region.
+  const bodyText =
+    model.isArticle &&
+    !thread &&
+    !equations.length &&
+    !codeBlocks.length &&
+    !footnotes.length &&
+    model.bodyText?.length >= 1200 &&
+    plain.length > model.bodyText.length * 0.63 &&
+    !(
+      find(
+        main,
+        (n) =>
+          n.tag === "table" && !/nutrition/i.test(cls(n) + " " + n.attrs.id),
+      ) &&
+      plain.length > model.bodyText.length * 1.1 &&
+      plain.endsWith(model.bodyText.slice(-64)) &&
+      plain.startsWith(model.bodyText.slice(0, 64))
+    ) &&
+    plain.length < model.bodyText.length * 1.65
+      ? model.bodyText
+      : plain || model.bodyText;
   return {
-    bodyText: plain || model.bodyText,
+    ...fields,
+    ...countWords(bodyText),
+    extractorType: thread
+      ? "discussion"
+      : letter
+        ? "email"
+        : model.isArticle
+          ? "article"
+          : "document",
+    bodyText,
+    content: documentHtml(
+      footnotes.length
+        ? cleaned(pair("", markdownBody)).md
+        : md || escape(model.bodyText || ""),
+      footnotes,
+      embeds,
+      base,
+    ),
     contentMarkdown: md || escape(model.bodyText || ""),
     image,
     images,

@@ -28,13 +28,13 @@
 
 ## Document mode on this branch
 
-Use `await extract(html, { url, mode: 'document' })` to extract best-effort text and Markdown, including short pages that fail the article classifier. Read `contentMarkdown`, `image`, `images`, `embeds`, `equations`, `codeBlocks` and `footnotes` from the result. Use the default mode for article indexing.
+Use `await extract(html, { url, mode: 'document' })` to extract best-effort text, cleaned HTML and Markdown, including short pages that fail the article classifier. Read `content` for HTML. The result also includes `contentMarkdown`, `image`, `images`, `embeds`, `equations`, `codeBlocks` and `footnotes` from the result. Use the default mode for article indexing.
 
 This JavaScript checkpoint requires a build from the branch. [See sample output, limitations and regression results](docs/document-mode.md).
 
 ## Why Webxtract?
 
-- 106.5 KB for Node and 108.5 KB for browsers, gzipped including weights
+- 130.3 KB for Node and 132.3 KB for browsers, gzipped including weights
 - **Fast (`~4.6 ms` median)**: ~5.7× faster than Mozilla Readability + `jsdom`, with zero network calls and zero script execution.
 - **Runs anywhere**: Node.js 20+, Cloudflare Workers / Edge runtimes, browsers (see [`site/`](site/)), and Python (unreleased).
 

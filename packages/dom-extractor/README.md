@@ -4,14 +4,14 @@ A machine learning library that extracts title, authors, publication date, and c
 
 [Live demo](https://webxtract.taekim.dev) · [Benchmarks](https://webxtract.taekim.dev/#benchmarks) · [How it works](https://webxtract.taekim.dev/#how-it-works) · [GitHub](https://github.com/taehnkim/webxtract)
 
-- 106.5 KB gzipped for Node, including the streaming HTML parser and quantized model weights.
+- 130.3 KB gzipped for Node, including the streaming HTML parser and quantized model weights.
 - **~4.7 ms median latency** — runs locally on CPU with no `jsdom`, no LLM, and no external API calls.
 - Zero runtime dependencies. Document mode adds layout rules for discussions, code, math and footnotes.
 - **Honest missing fields** — returns `authors: []` on uncredited articles and `publishedAt: null` when no publication date is present.
 
 ## Document mode on this branch
 
-Build this checkout and use `await extract(html, { url, mode: 'document' })`. Read `contentMarkdown` for Markdown or access `images`, `embeds`, `equations`, `codeBlocks` and `footnotes` directly. Document mode can return content with `isArticle: false`. The default article filter is unchanged.
+Build this checkout and use `await extract(html, { url, mode: 'document' })`. Read `content` for cleaned HTML, `contentMarkdown` for Markdown or access `images`, `embeds`, `equations`, `codeBlocks` and `footnotes` directly. Document mode can return content with `isArticle: false`. The default article filter is unchanged.
 
 [See the example and regression benchmark](https://github.com/taehnkim/webxtract/blob/defuddle/docs/document-mode.md). This option is not in the npm 0.0.3 release.
 

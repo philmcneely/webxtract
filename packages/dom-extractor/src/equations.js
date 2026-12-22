@@ -124,14 +124,28 @@ export function equation(n) {
         n,
         (q) => q.tag === "annotation" && /tex/i.test(q.attrs.encoding),
       );
-      display ||= m?.attrs.display === "block";
+      display ||=
+        m?.attrs.display === "block" && !c.includes("mwe-math-element");
       source =
         m?.attrs.alttext ||
         text(annotation) ||
         tex(m || find(n, (q) => q.tag === "mjx-math"));
     }
   }
+  if (
+    source &&
+    c.includes("hurmet-tex") &&
+    find(n, (v) => v.tag === "math" && v.attrs.display === "block")
+  )
+    display = true;
   if (!source) return null;
+  if (c.includes("hurmet-tex")) source = source.replace(/\s*\n\s*/g, " ");
+  if (t === "mjx-container" && !find(n, (v) => v.tag === "annotation"))
+    source = source
+      .replace(/\s+/g, " ")
+      .replace(/\\left\( /g, "\\left(")
+      .replace(/ \\right\)/g, "\\right)")
+      .replace(/(\\[a-zA-Z]+) ([_^])/g, "$1$2");
   const latex = source.trim().replace(/^\{\\displaystyle\s+([\s\S]*)\}$/, "$1");
   return latex ? { latex, display } : null;
 }
@@ -147,7 +161,7 @@ export function mathMarkdown({ latex, display }) {
 
 // Read delimited source only in ordinary text nodes, never in code fences.
 export function mathText(raw, equations) {
-  const s = raw.replace(/\s+/g, " ");
+  const s = raw.replace(/[ \t\n\r\f\u00a0]+/g, " ");
   if (!s.includes("$") && !s.includes("\\")) return pair(s, escape(s));
   let md = "",
     start = 0;

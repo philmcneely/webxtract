@@ -15,7 +15,15 @@ const has = (n, c) => n.classes().includes(c);
 const by = (n, c) => find(n, (v) => has(v, c));
 const get = (n, c) => norm(text(by(n, c)));
 const who = (n) => norm(text(n));
-function entry(author, date, body, score = "", href = "", quote = true) {
+function entry(
+  author,
+  date,
+  body,
+  score = "",
+  href = "",
+  quote = true,
+  preserveBreaks = false,
+) {
   const label = [author, date, score].filter(Boolean).join(" · ");
   const title = [
     author && "**" + escape(author) + "**",
@@ -24,7 +32,13 @@ function entry(author, date, body, score = "", href = "", quote = true) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const s = title + "\n\n" + body.md.trim();
+  const s =
+    title +
+    "\n\n" +
+    (preserveBreaks
+      ? cleaned(body).md.replace(/  \n\n/g, "  \n  \n")
+      : cleaned(body).md.replace(/  \n/g, "\n")
+    ).replace(/^(\d+)\. /gm, "$1\\. ");
   return pair(
     block(label + "\n" + body.plain.trim()),
     block(quote ? s.replace(/^/gm, "> ") : s),
@@ -39,6 +53,27 @@ const discussion = (lead, comments) =>
       ])
     : lead;
 
+function nest(comments) {
+  const result = [];
+  for (const { body, level } of comments) {
+    const parent = result.at(-1);
+    if (!level || !parent) {
+      result.push(body);
+      continue;
+    }
+    const prefix = "> ".repeat(Math.min(16, level));
+    parent.plain += body.plain;
+    parent.md =
+      parent.md.trimEnd() +
+      "\n" +
+      prefix +
+      "\n" +
+      body.md.trim().replace(/^/gm, prefix) +
+      "\n\n";
+  }
+  return result;
+}
+
 // Some document types contain a sequence of independent messages. Preserve
 // their order, drop repeated UI and quotes, and keep dates next to speakers.
 export function discussionContent(all, base, render) {
@@ -46,6 +81,49 @@ export function discussionContent(all, base, render) {
   const many = (c) => all.filter((n) => has(n, c));
   const link = (n) => urlOf(n?.attrs.href, base);
   const date = (n) => n?.attrs.datetime?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] || "";
+  const turns = all.filter((n) =>
+    /^(user|assistant)$/.test(n.attrs["data-message-author-role"]),
+  );
+  if (turns.length) {
+    const parts = [];
+    let last = "";
+    for (const turn of turns) {
+      const role = turn.attrs["data-message-author-role"];
+      if (role !== last) {
+        if (last) parts.push(pair("", block("---")));
+        const speaker = role === "user" ? "You said" : "ChatGPT said";
+        parts.push(pair(block(speaker), block("**" + speaker + "**")));
+      }
+      parts.push(render(turn));
+      last = role;
+    }
+    return join(parts);
+  }
+  const issue = all.find((n) => n.attrs["data-testid"] === "issue-body");
+  if (issue) {
+    const viewer = find(issue, (n) => n.attrs.id === "issue-body-viewer");
+    if (viewer) {
+      const login = find(
+        issue,
+        (n) => n.tag === "a" && cls(n).includes("authorLoginLink"),
+      );
+      const badge = find(
+        issue,
+        (n) =>
+          n.tag === "span" &&
+          /^(?:Contributor|Member|Owner|Collaborator)$/.test(text(n).trim()),
+      );
+      const heading = find(issue, (n) => n.tag === "h2");
+      return join([
+        heading
+          ? pair(block(who(heading)), block("## " + escape(who(heading))))
+          : pair(),
+        login ? render(login) : pair(),
+        badge ? pair(block(who(badge)), block(escape(who(badge)))) : pair(),
+        render(viewer),
+      ]);
+    }
+  }
   if (one("js-comment-body") && one("timeline-comment-group")) {
     const [main, ...others] = many("js-comment-body");
     return discussion(
@@ -72,7 +150,15 @@ export function discussionContent(all, base, render) {
           .split(/\n\s*(?:(?:&gt;|>)\s*)?On [^\n]{1,220}wrote:|\n\s*--\s*\n/)[0]
           .trim();
       return [
-        entry(get(n, "gD"), get(n, "g3"), pair(trim(r.plain), trim(r.md))),
+        entry(
+          get(n, "gD"),
+          get(n, "g3"),
+          pair(trim(r.plain), trim(r.md)),
+          "",
+          "",
+          true,
+          by(body, "im")?.tag === "span",
+        ),
       ];
     });
     if (mail.length) return join(mail);
@@ -117,17 +203,23 @@ export function discussionContent(all, base, render) {
       const box = part
         .ancestors()
         .find((n) => has(n, "thing") && has(n, "comment"));
-      if (!box) return render(part);
+      if (!box) return { body: render(part), level: 0 };
       const time = find(box, (n) => n.tag === "time");
-      return entry(
-        get(box, "author"),
-        date(time),
-        render(part),
-        get(box, "score"),
-        link(by(box, "bylink")),
-      );
+      return {
+        level: box.ancestors().filter((v) => has(v, "comment")).length,
+        body: entry(
+          get(box, "author"),
+          date(time),
+          render(part),
+          get(box, "score"),
+          urlOf(box.attrs["data-permalink"], base)?.replace(
+            "https://old.reddit.com/",
+            "https://reddit.com/",
+          ) || link(by(box, "bylink")),
+        ),
+      };
     });
-    return discussion(main, replies);
+    return discussion(main.body, nest(replies));
   }
   if (all.some((n) => n.attrs.id === "hnmain")) {
     const article = one("fatitem");
@@ -136,42 +228,70 @@ export function discussionContent(all, base, render) {
       const box = part.ancestors().find((n) => n.tag === "tr") || part.parent;
       const age = by(box, "age"),
         user = find(box, (n) => n.attrs.href?.startsWith("user?id="));
-      return entry(
-        who(user),
-        age?.attrs.title?.slice(0, 10),
-        render(part),
-        get(box, "score"),
-        age && link(find(age, (n) => n.tag === "a")),
-        !single,
-      );
+      const ind = by(box, "ind");
+      const width = ind && find(ind, (q) => q.tag === "img")?.attrs.width;
+      return {
+        level: Math.max(0, Math.floor(+width / 40) || 0),
+        body: entry(
+          who(user),
+          age?.attrs.title?.slice(0, 10),
+          render(part),
+          get(box, "score"),
+          !single && age && link(find(age, (n) => n.tag === "a")),
+          !single,
+        ),
+      };
     });
     if (article && comments.length) {
       const line = by(article, "titleline");
-      if (!line) return join(comments);
+      if (!line) return join(comments.map((v) => v.body));
       const href = link(find(line, (n) => n.tag === "a"));
       return discussion(
         pair(href, "[" + escape(href) + "](" + href + ")"),
-        comments,
+        nest(comments),
       );
     }
     if (!article && one("titleline")) {
-      const rows = many("titleline").map((line) => {
+      const rows = many("titleline").map((line, i) => {
         const tr = line.ancestors().find((n) => n.tag === "tr");
         if (!tr) return render(line);
         const sub = tr.parent.children[tr.parent.children.indexOf(tr) + 1];
         const meta = sub?.tag
           ? sub
           : tr.parent.children[tr.parent.children.indexOf(tr) + 2];
-        const r = render(line);
-        const rest =
-          meta?.tag && by(meta, "subtext")
-            ? render(by(meta, "subtext"))
-            : pair();
+        const anchor = find(line, (n) => n.tag === "a");
+        if (!anchor || !meta?.tag) return render(line);
+        const site = get(line, "sitestr"),
+          user = find(meta, (n) => n.attrs.href?.startsWith("user?id="));
+        const comments = find(
+          meta,
+          (n) => n.tag === "a" && /comments|discuss/i.test(who(n)),
+        );
+        const info = [
+          get(meta, "score"),
+          user && "by " + escape(who(user)),
+          comments && render(comments).md.replace(/\s+/g, " "),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const title = render(anchor);
         return pair(
-          r.plain + " " + rest.plain,
-          "1. " + r.md + "  \n   " + rest.md,
+          [
+            title.plain,
+            site,
+            get(meta, "score"),
+            who(user),
+            who(comments),
+          ].join(" "),
+          i +
+            1 +
+            ". " +
+            title.md +
+            (site ? " (" + escape(site) + ")" : "") +
+            (info ? "  \n\t" + info : ""),
         );
       });
+      if (one("morelink")) rows.push(pair(), render(one("morelink")));
       return join(rows, "\n");
     }
   }

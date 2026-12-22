@@ -23,7 +23,22 @@ export interface ExtractionResult {
 }
 
 export interface DocumentResult extends ExtractionResult {
+  /** Cleaned HTML fragment. Embedded players become links. */
+  content: string;
   contentMarkdown: string;
+  author: string;
+  published: string;
+  site: string;
+  domain: string;
+  description: string;
+  language: string;
+  favicon: string;
+  wordCount: number;
+  /** Elapsed extraction time in milliseconds, excluding bundle loading. */
+  parseTime: number;
+  extractorType: "discussion" | "email" | "article" | "document";
+  schemaOrgData: unknown[];
+  metaTags: Array<{ name: string | null; property: string | null; content: string }>;
   image: string | null;
   images: Array<{ src: string; alt: string }>;
   embeds: Array<{ src: string }>;

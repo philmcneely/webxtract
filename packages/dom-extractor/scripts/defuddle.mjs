@@ -51,9 +51,11 @@ const blocks = new Set(
     " ",
   ),
 );
-function plain(markdown) {
+function plain(markdown, isHtml = false) {
   const doc = parseHTML(
-    "<html><body>" + marked.parse(markdown) + "</body></html>",
+    "<html><body>" +
+      (isHtml ? markdown : marked.parse(markdown)) +
+      "</body></html>",
   ).document;
   const out = [];
   function visit(n) {
@@ -96,12 +98,14 @@ const counts = {
   article: 0,
   text: 0,
   rendered: 0,
+  cleanedHtml: 0,
   exactMarkdown: 0,
   parity: 0,
 };
 let total = 0,
   lowest = 1,
   renderedTotal = 0,
+  htmlTotal = 0,
   notesMatched = 0,
   notes = 0,
   nonArticles = 0;
@@ -121,9 +125,19 @@ for (const file of files) {
   const article = await extract(html, { url });
   const options = { url, mode: "document" };
   const result = await extract(html, options);
-  const same = isDeepStrictEqual(result, await browser.extract(html, options));
+  const { parseTime, ...nodeFields } = result;
+  const { parseTime: browserTime, ...browserFields } = await browser.extract(
+    html,
+    options,
+  );
+  const same =
+    [parseTime, browserTime].every((ms) => Number.isFinite(ms) && ms >= 0) &&
+    isDeepStrictEqual(nodeFields, browserFields);
   const text = f1(words, tokens(result.bodyText));
   const rendered = f1(words, tokens(plain(result.contentMarkdown)));
+  const htmlF1 = f1(words, tokens(plain(result.content, true)));
+  counts.cleanedHtml += Number(htmlF1 >= 0.9);
+  htmlTotal += htmlF1;
   if (name.startsWith("footnotes--")) {
     notes++;
     const definitions = expected.match(/^\[\^[^\]]+\]:/gm) || [];
@@ -140,8 +154,8 @@ for (const file of files) {
   total += text;
   lowest = Math.min(lowest, text);
   renderedTotal += rendered;
-  if (!same || text < 0.9 || rendered < 0.9)
-    console.error(name, { text, rendered, same });
+  if (!same || htmlF1 < 0.9 || text < 0.9 || rendered < 0.9)
+    console.error(name, { text, rendered, htmlF1, same });
 }
 const n = files.length;
 console.log({
@@ -153,7 +167,11 @@ console.log({
   nonArticles,
   meanTextF1: total / n,
   minimumTextF1: lowest,
+  meanHtmlF1: htmlTotal / n,
   meanRenderedF1: renderedTotal / n,
 });
-if (Math.min(counts.text, counts.rendered, counts.parity) !== n)
+if (
+  Math.min(counts.text, counts.rendered, counts.cleanedHtml, counts.parity) !==
+  n
+)
   process.exitCode = 1;

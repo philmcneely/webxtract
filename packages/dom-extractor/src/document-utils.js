@@ -25,10 +25,10 @@ export function urlOf(s, base, link = false) {
 }
 export const escape = (s) =>
   s
-    .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/([\\`*_[\]~])/g, "\\$1");
+    .replace(/&lt;([\w.+-]+@[\w.-]+)&gt;/g, "<$1>")
+    .replace(/([\\`*_[\]])/g, "\\$1");
 export const norm = (s) => s.replace(/\s+/g, " ").trim();
 export const block = (s) => (s ? "\n\n" + s + "\n\n" : "");
 export const pair = (plain = "", md = plain) => ({ plain, md });
@@ -51,17 +51,29 @@ export function cleaned(p) {
 export function fenced(n, blocks) {
   const source = Array.isArray(n) ? n[0] : n;
   const lang =
+    source.attrs.language ||
     source.attrs["data-lang"] ||
     source.attrs["data-language"] ||
     cls(source).match(/(?:^|\s)(?:lang(?:uage)?-)([\w+#.-]+)/)?.[1];
   let language = lang || (source.classes().includes("lean") ? "lean" : null);
+  const highlighter = source
+    .ancestors()
+    .find((v) => /\b(?:language-[\w-]+|highlight)\b/.test(cls(v)));
+  if (!language && highlighter) {
+    const scope =
+      highlighter.ancestors().find((v) => /\blanguage-\w/.test(cls(v))) ||
+      highlighter;
+    language =
+      cls(scope).match(/\blanguage-([\w+#.-]+)/)?.[1] ||
+      cls(scope).match(/\bhighlight\s+([\w+#.-]+)/)?.[1];
+  }
   function raw(c, d = 0) {
     if (d > 160) return "";
     if (typeof c === "string") return c;
     if (c.tag === "br") return "\n";
     if (
       /^(script|style|button|svg)$/.test(c.tag) ||
-      /(?:^|\s)(?:lineno\w*|hover-container|line-numbers?-rows|gutter|rouge-gutter|ln|lnt|hljs-ln-numbers)(?:\s|$)/i.test(
+      /(?:^|\s)(?:lineno\w*|code__header|hover-container|line-numbers?-rows|gutter|rouge-gutter|ln|lnt|hljs-ln-numbers)(?:\s|$)/i.test(
         cls(c),
       )
     )
@@ -75,13 +87,35 @@ export function fenced(n, blocks) {
     language ||=
       c.attrs["data-lang"] || cls(c).match(/(?:^|\s)language-([\w+#.-]+)/)?.[1];
     const s = c.children.map((v) => raw(v, d + 1)).join("");
-    return c.tag === "tr" || /flex-row/.test(cls(c)) ? s.trimEnd() + "\n" : s;
+    return c.tag === "tr" || /ec-line|flex-row/.test(cls(c))
+      ? s.trimEnd() + "\n"
+      : s;
   }
-  const code = (
+  let code = (
     Array.isArray(n)
-      ? n.map((v) => raw(v).replace(/\n+$/, "")).join("\n")
+      ? n.map((v) => raw(v).replace(/\n$/, "")).join("\n")
       : raw(n)
   ).replace(/^\n|\n+$/g, "");
+  if (source.tag === "table")
+    code = code
+      .split("\n")
+      .filter((line) => line.trim())
+      .join("\n");
+  if (source.classes().includes("js-file-line-container")) code = code.trim();
+  if (language === "plaintext" || language?.startsWith("highlight-source-"))
+    language = "";
+  if (
+    !language &&
+    /^\s*[\w+#.-]{1,24}\n/.test(code) &&
+    find(source, (n) => n.classes().includes("cm-content"))
+  ) {
+    language = code.trimStart().split("\n", 1)[0].toLowerCase();
+    code = code
+      .trimStart()
+      .slice(language.length + 1)
+      .replace(/\n{3,}/g, "\n\n");
+  }
+  if (language === "lean") code = code.trim();
   if (!code.trim()) return pair();
   language = /^[\w#+.-]{1,40}$/.test(language || "") ? language : "";
   const fence = delimiter(code, 3);
@@ -99,7 +133,8 @@ export function delimiter(s, min = 1) {
 
 // Collapse inter-block whitespace without editing blank lines inside source.
 function normalizeMarkdown(markdown) {
-  let fence = 0,
+  let math = false,
+    fence = 0,
     blank = false;
   const lines = [];
   for (const line of markdown.trim().split("\n")) {
@@ -111,11 +146,37 @@ function normalizeMarkdown(markdown) {
       continue;
     }
     if (marker) fence = marker[1].length;
+    if (line === "$$") {
+      lines.push(line);
+      blank = false;
+      math = !math;
+      continue;
+    }
+    if (math) {
+      lines.push(line);
+      continue;
+    }
+    if (
+      /^ +$/.test(line) &&
+      line.length === 2 &&
+      lines.at(-1)?.endsWith("  ")
+    ) {
+      if (lines.at(-1) !== "  ") lines.push(line);
+      continue;
+    }
     if (!line.trim()) {
       if (!blank) lines.push("");
       blank = true;
     } else {
-      lines.push(line);
+      lines.push(
+        /^(?:> )+ *$/.test(line)
+          ? line
+          : line
+              .replace(/(?<![:$]) +([,.])/g, "$1")
+              .replace(/ {2,}(?=[”’])/g, " ")
+              .replace(/(?<! ) $/, "")
+              .replace(/^( +)(?=[^\s])/, ""),
+      );
       blank = false;
     }
   }

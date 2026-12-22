@@ -106,3 +106,120 @@ test("preserve repeated blank lines within fenced code", async () => {
   const r = await extract("<pre>first\n\n\nlast</pre>", options);
   assert.ok(r.contentMarkdown.includes("first\n\n\nlast"));
 });
+
+test("document metadata resolves relative URLs and exposes both graph nodes", async () => {
+  const html = `<html lang="en_GB"><head>
+ <link rel="icon" href="icon.png">
+ <meta name="description" content="Article &amp; notes">
+ <meta property="og:site_name" content="The Lab">
+ <script type="application/ld+json">{"@graph":[{"@type":"WebSite","name":"Publisher"},{"@type":"Article","datePublished":"2025-08-04","author":{"name":"Kit Hill"},"image":{"url":"/cover.png"}}]}</script>
+ </head><body><article><p>We measured three samples.</p></article></body></html>`;
+  const result = await extract(html, options);
+  assert.equal(result.author, "Kit Hill");
+  assert.equal(result.published, "2025-08-04");
+  assert.equal(result.description, "Article & notes");
+  assert.equal(result.domain, "example.org");
+  assert.equal(result.favicon, "https://example.org/post/icon.png");
+  assert.equal(result.image, "https://example.org/cover.png");
+  assert.equal(result.site, "The Lab");
+  assert.equal(result.language, "en-GB");
+  assert.equal(result.wordCount, 4);
+  assert.ok(Number.isFinite(result.parseTime) && result.parseTime >= 0);
+  assert.equal(result.schemaOrgData.length, 2);
+  assert.deepEqual(result.metaTags[0], {
+    name: "description",
+    property: null,
+    content: "Article & notes",
+  });
+  assert.equal(result.metaTags[1].property, "og:site_name");
+  assert.equal(result.extractorType, "document");
+  const standard = await extract(html);
+  for (const key of [
+    "wordCount",
+    "content",
+    "contentMarkdown",
+    "parseTime",
+    "schemaOrgData",
+    "metaTags",
+  ])
+    assert.ok(!(key in standard));
+});
+
+test("cleaned HTML preserves rich content and emits linked notes exactly once", async () => {
+  const result = await extract(
+    `<article><h2>Findings</h2><p>At $a_b$ see <a href="/report">the report</a>.<sup><a href="#fn1">1</a></sup></p><img src="/plot.jpg" alt="A plot"><pre><code class="language-ts">if (a &lt; b) a++</code></pre>
+ <p id="fn1">Additional <em>evidence</em>.</p></article>`,
+    options,
+  );
+  assert.match(result.content, /<h2>Findings<\/h2>/);
+  assert.ok(result.content.includes('<span class="math">$a_b$</span>'));
+  assert.ok(
+    result.content.includes(
+      '<a href="https://example.org/report">the report</a>',
+    ),
+  );
+  assert.ok(
+    result.content.includes(
+      '<img src="https://example.org/plot.jpg" alt="A plot">',
+    ),
+  );
+  assert.ok(
+    result.content.includes('<pre><code class="language-ts">if (a &lt; b) a++'),
+  );
+  assert.ok(result.content.includes('<sup><a href="#fn-1">1</a></sup>'));
+  assert.ok(result.content.includes('<li id="fn-1">'));
+  assert.equal(result.content.match(/Additional/g)?.length, 1);
+  assert.ok(result.content.includes("<em>evidence</em>"));
+});
+
+test("HTML output drops executable attributes and active URLs including Markdown input", async () => {
+  const result = await extract(
+    `<article><p onclick="oops()">Test <a href="javascript:alert(1)">text</a> [example](javascript:alert) &lt;script&gt;</p>
+ <img alt='&quot; onerror=&quot;bad' src="/ok" onerror="oops()"><img src="data:text/html,bad"><iframe src="https://www.youtube.com/embed/demo"></iframe>
+ <script>oops()</script></article>`,
+    options,
+  );
+  assert.doesNotMatch(
+    result.content,
+    /<(?:script|iframe|svg)|(?:src|href)="(?:javascript|data):|oops\(\)/i,
+  );
+  assert.ok(result.content.includes('alt="&quot; onerror=&quot;bad"'));
+  assert.ok(result.content.includes("https://www.youtube.com/watch?v=demo"));
+  assert.ok(result.content.includes("&lt;script&gt;"));
+});
+
+test("a modified-only homepage does not claim a publication date", async () => {
+  const head =
+    '<meta property="article:modified_time" content="2025-07-14T12:00:00Z">';
+  const body =
+    "<body><main><h1>Notebook</h1><p>Index of recent work and archived essays.</p></main></body>";
+  const result = await extract("<head>" + head + "</head>" + body, options);
+  assert.equal(result.publishedAt, null);
+  assert.equal(result.published, "");
+  const other = await extract(
+    "<head>" +
+      head +
+      '<meta property="article:published_time" content="2025-07-10T12:00:00Z"></head>' +
+      body,
+    options,
+  );
+  assert.equal(other.publishedAt, "2025-07-10");
+  assert.equal(other.published, "2025-07-10T12:00:00Z");
+});
+
+test("batch HTML keeps links and literal source code", async () => {
+  const html =
+    '<article><p>A <a href="/share">share link</a> and code example.</p><pre><code>&lt;script&gt;untrusted()&lt;/script&gt;</code></pre></article>';
+  const { results } = await extractMany([html, html], options);
+  for (const item of results) {
+    assert.equal(item.status, "ok");
+    assert.ok(
+      item.result.content.includes("&lt;script&gt;untrusted()&lt;/script&gt;"),
+    );
+    assert.ok(
+      item.result.content.includes(
+        '<a href="https://example.org/share">share link</a>',
+      ),
+    );
+  }
+});

@@ -187,6 +187,78 @@
         ],
         "additionalProperties": false
       }
+    },
+    "author": {
+      "type": "string"
+    },
+    "published": {
+      "type": "string"
+    },
+    "site": {
+      "type": "string"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "language": {
+      "type": "string"
+    },
+    "favicon": {
+      "type": "string"
+    },
+    "wordCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parseTime": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "extractorType": {
+      "enum": [
+        "discussion",
+        "email",
+        "article",
+        "document"
+      ]
+    },
+    "schemaOrgData": {
+      "type": "array"
+    },
+    "metaTags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "property",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "content": {
+      "type": "string"
     }
   },
   "required": [
@@ -220,7 +292,20 @@
       "embeds",
       "equations",
       "codeBlocks",
-      "footnotes"
+      "footnotes",
+      "author",
+      "published",
+      "site",
+      "domain",
+      "description",
+      "language",
+      "favicon",
+      "wordCount",
+      "parseTime",
+      "extractorType",
+      "schemaOrgData",
+      "metaTags",
+      "content"
     ]
   }
 }
