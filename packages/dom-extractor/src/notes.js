@@ -2,7 +2,7 @@ import { cls, text, kids, norm, find } from "./document-utils.js";
 
 // Map references to actual HTML nodes before visibility filtering. This lets
 // a visible citation pull in a hidden definition without revealing its siblings.
-export function collectNotes(all) {
+export function collectNotes(all, base) {
   const targets = new Map(),
     refs = new Map(),
     definitions = new Map(),
@@ -129,6 +129,64 @@ export function collectNotes(all) {
     if (skip.has(n)) continue;
     const a = n.attrs,
       p = n.parent;
+    if (
+      n.tag === "a" &&
+      a.href?.includes("#") &&
+      n.classes().includes("footnote-anchor")
+    ) {
+      const [page, id] = a.href.split("#");
+      const link = targets.get(id);
+      // Resolve reciprocal absolute links only for a definition on this page.
+      if (
+        a.id &&
+        link?.parent.classes().includes("footnote") &&
+        link.attrs.href?.endsWith("#" + a.id) &&
+        (!page ||
+          page === base?.split(/[?#]/)[0] ||
+          page === link.attrs.href.split("#")[0])
+      ) {
+        skip.add(link);
+        connect(n, link.parent);
+        continue;
+      }
+    }
+    if (
+      n.tag === "a" &&
+      p.classes().includes("fn") &&
+      a.href?.startsWith("#") &&
+      /^\d+$/.test(text(n))
+    ) {
+      const def = targets.get(a.href.slice(1));
+      if (def?.tag === "p" && norm(text(def)).startsWith(text(n) + ". ")) {
+        const seen = definitions.has(def);
+        connect(n, def);
+        if (
+          seen ||
+          !def.parent
+            .classes()
+            .some((name) => /^(?:notes?|footnotes?|endnotes?)$/i.test(name))
+        )
+          continue;
+        const extra = [];
+        for (
+          let q = def.parent.children, i = q.indexOf(def) + 1;
+          i < q.length;
+          i++
+        ) {
+          if (typeof q[i] === "string" && !q[i].trim()) continue;
+          if (
+            q[i].tag !== "p" ||
+            q[i].attrs.id ||
+            /^\d+\. /.test(norm(text(q[i])))
+          )
+            break;
+          extra.push(q[i]);
+          skip.add(q[i]);
+        }
+        continuations.set(def, extra);
+        continue;
+      }
+    }
     if (cls(n) === "footnoteref" && a.id?.startsWith("footnoteref-")) {
       connect(n, targets.get(a.id.replace("footnoteref-", "footnote-")));
       continue;

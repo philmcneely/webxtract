@@ -43,6 +43,8 @@ export interface DocumentResult extends ExtractionResult {
   images: Array<{ src: string; alt: string }>;
   embeds: Array<{ src: string }>;
   equations: Array<{ latex: string; display: boolean }>;
+  /** Data labels supplied by the page, including alternate chart panels. */
+  charts: Array<{ title: string; axes: string[]; series: string[]; points: string[] }>;
   codeBlocks: Array<{ language: string; code: string }>;
   footnotes: Array<{ number: number; text: string; markdown: string }>;
 }

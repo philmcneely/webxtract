@@ -30,7 +30,11 @@ function symbol(c) {
 function tex(n, d = 0) {
   if (!n || d > 120) return "";
   if (typeof n === "string")
-    return Array.from(n.trim().normalize("NFKC"), symbol).join("");
+    return Array.from(n.trim(), (c) =>
+      commands.has(c)
+        ? symbol(c)
+        : Array.from(c.normalize("NFKC"), symbol).join(""),
+    ).join("");
   const tag = n.tag.replace(/^mjx-/, ""),
     a = n.attrs;
   if (tag === "c") {
@@ -71,6 +75,20 @@ function tex(n, d = 0) {
   const [x = "", y = "", z = ""] = parts;
   const s = parts.join(/^(?:mi|mn|mo)$/.test(tag) ? "" : " ");
   switch (tag) {
+    case "mrow":
+      if (
+        parts.length === 3 &&
+        x === "|" &&
+        z === "|" &&
+        y.startsWith("\\begin{aligned}") &&
+        y.endsWith("\\end{aligned}")
+      )
+        return (
+          "\\begin{vmatrix} " +
+          y.slice("\\begin{aligned}".length, -"\\end{aligned}".length).trim() +
+          " \\end{vmatrix}"
+        );
+      return s;
     case "mfrac":
       return (
         (a.linethickness === "0" ? "\\genfrac{}{}{0pt}{}" : "\\frac") +
@@ -93,7 +111,7 @@ function tex(n, d = 0) {
     case "munderover":
       return x + "_{" + y + "}^{" + z + "}";
     case "mover":
-      return "\\overset{" + y.replace(/˙|̇/g, "\\cdot") + "}{" + x + "}";
+      return "\\overset{" + y.trim().replace(/˙|̇/g, "\\cdot") + "}{" + x + "}";
     case "mlabeledtr":
       return (
         parts.slice(1).join(" ") +

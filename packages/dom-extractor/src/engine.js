@@ -1,3 +1,4 @@
+import { documentByline } from "./document-byline.js";
 import {documentContent} from "./document.js";
 import { trimPage } from "./prune.js";
 import {
@@ -319,10 +320,12 @@ export function extractWithBundle(html, bundle, options = {}) {
   // An absence prediction raises the bar for weak names. A strong
   // explicit credit can still win when page-level evidence is sparse.
   const threshold = present < 0.2 ? 0.7 : authorThresh;
+  const credit = schema && documentByline(root, article, ai.candidates, authorProbs, present, threshold);
   const authorBlockIdxSet = new Set();
   for (let i = 0; i < ai.candidates.length; i++) {
-    if (authorProbs[i] >= threshold) {
-      authors.push(ai.candidates[i].name);
+    const name = credit ? credit(i) : authorProbs[i] >= threshold && ai.candidates[i].name;
+    if (name) {
+      authors.push(name);
       authorConfidences.push(round4(authorProbs[i]));
       for (const biIdx of ai.candidates[i].blockIndices || []) {
         authorBlockIdxSet.add(biIdx);

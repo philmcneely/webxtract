@@ -8,12 +8,16 @@ const names = new Set(
   ),
 );
 const geometry = new Set(
-  "x y x1 x2 y1 y2 cx cy r rx ry dx dy width height viewbox stroke-width opacity fill-opacity stroke-opacity font-size points".split(
+  "x y x1 x2 y1 y2 cx cy r rx ry dx dy width height viewbox stroke-width stroke-dasharray opacity fill-opacity stroke-opacity font-size points".split(
     " ",
   ),
 );
 function attribute(k, v) {
   if (geometry.has(k)) return v.length <= 220 && /^[-+.,\d%\seE]+$/.test(v);
+  if (k === "preserveaspectratio")
+    return /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?)$/.test(
+      v,
+    );
   if (k === "d")
     return v.length <= 12000 && /^[MmLlHhVvCcSsQqTtAaZzEe\d ,.+-]+$/.test(v);
   if (k === "fill" || k === "stroke")
@@ -30,7 +34,13 @@ function attribute(k, v) {
 export function staticDiagram(root) {
   if (
     !root.attrs.viewbox ||
-    (root.attrs["aria-hidden"] === "true" && root.parent.attrs.role !== "img")
+    (root.attrs["aria-hidden"] === "true" &&
+      root.parent.attrs.role !== "img" &&
+      !(
+        root.attrs.width === "100%" &&
+        root.attrs.height === "100%" &&
+        norm(text(root))
+      ))
   )
     return;
   let count = 0,
@@ -55,14 +65,58 @@ export function staticDiagram(root) {
     if (/^(?:circle|rect|line|path|polygon|ellipse|polyline)$/.test(n.tag))
       shape = true;
     let tag = "<" + n.tag;
+    // With no stylesheet, gridlines need lighter strokes and an area
+    // path must not obscure its line and tick labels with a solid fill.
+    const classes = n.attrs.class || "";
+    if (
+      n.tag === "line" &&
+      /\bgrid-?line\b/i.test(classes) &&
+      !n.attrs.stroke
+    ) {
+      if (!n.attrs["stroke-opacity"]) tag += ' stroke-opacity="0.2"';
+      tag += ' stroke="currentColor"';
+    }
+    if (n.tag === "text" && !n.attrs["font-size"]) {
+      const size = classes.match(/(?:^|\s)text-\[(\d{1,2})px\](?:\s|$)/);
+      if (size) tag += ' font-size="' + size[1] + '"';
+    }
+    // Retain contrast for utility-styled shapes without importing page CSS.
+    if (!n.attrs.fill && /(?:^|\s)fill-(?!none\b)[\w-]+/.test(classes))
+      tag += ' fill="currentColor"';
+    if (
+      !n.attrs.stroke &&
+      !tag.includes(" stroke=") &&
+      /(?:^|\s)stroke-(?!none\b)[a-z]+-\d+/.test(classes)
+    )
+      tag += ' stroke="currentColor"';
+    const area =
+      n.tag === "path" && /\b(?:path-area|area-path)\b/.test(classes);
+    if (
+      n.tag === "path" &&
+      !n.attrs.fill &&
+      (area || /\b(?:path-line|line-path)\b/.test(classes))
+    ) {
+      if (!area && !n.attrs.stroke) tag += ' stroke="currentColor"';
+      tag += ' fill="none"';
+    }
     for (const [key, raw] of Object.entries(n.attrs)) {
       let value = raw.trim();
       if (/^(?:fill|stroke)$/.test(key) && /^var\(/.test(value))
         value = key === "fill" && n.tag !== "text" ? "none" : "currentColor";
       if (attribute(key, value))
-        tag += " " + (key === "viewbox" ? "viewBox" : key) + '="' + value + '"';
+        tag +=
+          " " +
+          (key === "viewbox"
+            ? "viewBox"
+            : key === "preserveaspectratio"
+              ? "preserveAspectRatio"
+              : key) +
+          '="' +
+          value +
+          '"';
     }
     if (
+      !area &&
       (n.tag === "path" || n.tag === "line") &&
       !tag.includes(" stroke=") &&
       (!tag.includes(" fill=") || tag.includes(' fill="none"'))
@@ -90,7 +144,13 @@ export function staticDiagram(root) {
         : children + end)
     );
   }
-  const raw = build(root, 0);
+  // Separate adjacent text labels even when grouped in nested tick marks.
+  const svg = build(root, 0);
+  const last = svg.lastIndexOf("</text>");
+  const raw =
+    last < 0
+      ? svg
+      : svg.slice(0, last).replaceAll("</text>", "</text> ") + svg.slice(last);
   if (
     shape &&
     !invalid &&

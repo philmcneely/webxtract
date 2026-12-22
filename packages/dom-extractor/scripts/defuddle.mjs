@@ -147,9 +147,27 @@ for (const file of files) {
   counts.article += Number(f1(words, tokens(article.bodyText)) >= 0.9);
   counts.text += Number(text >= 0.9);
   counts.rendered += Number(rendered >= 0.9);
-  counts.exactMarkdown += Number(
-    result.contentMarkdown.trim() === expected.trim(),
-  );
+  const exact = result.contentMarkdown.trim() === expected.trim();
+  counts.exactMarkdown += Number(exact);
+  if (!exact && process.argv.includes("--diff-markdown")) {
+    const target = expected.trim(),
+      actual = result.contentMarkdown.trim();
+    let offset = 0;
+    while (
+      offset < Math.min(target.length, actual.length) &&
+      target[offset] === actual[offset]
+    )
+      offset++;
+    console.error(
+      JSON.stringify({
+        file,
+        offset,
+        expected: target.slice(offset, offset + 64),
+        actual: actual.slice(offset, offset + 64),
+        renderedF1: rendered,
+      }),
+    );
+  }
   counts.parity += Number(same);
   total += text;
   lowest = Math.min(lowest, text);
@@ -172,6 +190,7 @@ console.log({
 });
 if (
   Math.min(counts.text, counts.rendered, counts.cleanedHtml, counts.parity) !==
-  n
+    n ||
+  (process.argv.includes("--strict-markdown") && counts.exactMarkdown !== n)
 )
   process.exitCode = 1;

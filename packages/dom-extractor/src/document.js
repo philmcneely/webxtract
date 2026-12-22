@@ -1,3 +1,4 @@
+import { chartData, comparisonTables } from "./document-data.js";
 import { staticDiagram } from "./document-diagram.js";
 import {
   control,
@@ -31,6 +32,10 @@ import { equation, mathText, mathMarkdown } from "./equations.js";
 import { collectNotes } from "./notes.js";
 
 function selectRoot(all, root) {
+  const rich = all.find(
+    (n) => n.attrs["data-testid"] === "twitterArticleRichTextView",
+  );
+  if (rich) return rich;
   const post = all.find((n) => n.attrs.id === "postContent");
   if (post) return post;
   const feed = all.filter((n) => /\bfeedCommentBody-/.test(cls(n)));
@@ -94,6 +99,18 @@ function ignored(n) {
     /^(head|meta|title|script|style|template|canvas|form|input|select|textarea|button|nav|footer|object|embed|iframe|audio|video)$/.test(
       t,
     )
+  )
+    return true;
+  if (
+    t === "ul" &&
+    /^tags$/i.test(a["aria-label"]) &&
+    kids(n).every((v) => find(v, (q) => q.tag === "a" || q.tag === "button"))
+  )
+    return true;
+  if (
+    t === "table" &&
+    (a.id === "toc" || n.classes().includes("toc")) &&
+    find(n, (q) => q.tag === "a" && q.attrs.href?.startsWith("#"))
   )
     return true;
   if (/^(?:digestPostEmbed-|infobox\b)/.test(c)) return true;
@@ -162,7 +179,7 @@ function ignored(n) {
     )
   )
     return true;
-  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|share-buttons?|social-share|site-header|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscribe-form|byline)(?:\s|$)/i.test(
+  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|share-buttons?|social-share|site-header|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscription-widget|subscribe-form|byline)(?:\s|$)/i.test(
     c + " " + (a.id || ""),
   );
 }
@@ -180,8 +197,8 @@ function picture(n, base) {
   for (const set of [
     a["data-srcset"],
     a["data-lazy-srcset"],
-    a.srcset,
     ...sources,
+    a.srcset,
   ]) {
     if (!set || /^\s*data:/i.test(set)) continue;
     const links = set
@@ -221,7 +238,9 @@ function articleRange(main, all, root, model, blocks, notes) {
   const explicit =
     /\b(single_post__content|mdx-content|js-article-content|feedCommentBody|mw-parser-output|letter-body)\b/.test(
       cls(main),
-    ) || ["postContent", "page-content"].includes(main.attrs.id);
+    ) ||
+    main.attrs["data-testid"] === "twitterArticleRichTextView" ||
+    ["postContent", "page-content"].includes(main.attrs.id);
   const article =
     !explicit &&
     model.isArticle &&
@@ -268,6 +287,22 @@ function articleRange(main, all, root, model, blocks, notes) {
       )
         continue;
       if (b.element.nodeId < lo || b.element.nodeId > hi) continue;
+      // Link tooltips may contain hidden duplicate prose, but the original
+      // link in an article's list must remain in the selected range.
+      if (
+        b.tag === "li" &&
+        find(
+          b.element,
+          (q) =>
+            q.tag === "template" && q.classes().includes("tooltip-content"),
+        ) &&
+        find(
+          b.element,
+          (q) =>
+            q.tag === "a" && !q.ancestors().some((v) => v.tag === "template"),
+        )
+      )
+        continue;
       if (
         find(
           b.element,
@@ -353,7 +388,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
   // need off-page notes, math sources and alternate image URLs.
   const all = Array.from(root.iterElements());
   const { base, fields } = documentMetadata(all, url, meta, schema, model);
-  const notes = collectNotes(all);
+  const notes = collectNotes(all, base);
   const citations = new Map();
   const citationIds = new Map();
   for (const n of all) {
@@ -372,7 +407,23 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     blocks,
     notes,
   );
+  const longform = main.attrs["data-testid"] === "twitterArticleRichTextView";
   const records = [];
+  const chartByNode = new Map();
+  for (const n of main.iterElements()) {
+    if (
+      n.tag !== "svg" ||
+      n
+        .ancestors()
+        .some((v) =>
+          /^(?:aside|template|nav|footer|button|dialog)$/.test(v.tag),
+        )
+    )
+      continue;
+    const data = chartData(n);
+    if (data) chartByNode.set(n, data);
+  }
+  let renderedTable = false;
   let cleanedStructure = false,
     inTable = false;
   const embeds = [],
@@ -416,9 +467,35 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     og !== heading &&
     !isSite &&
     !/^https?:/.test(heading);
-  let lastImage = "";
+  let lastImage = "",
+    lastFigure;
+  const seenFigures = new Set();
   const used = new Set();
   const listNumbers = new Map();
+  // Retain an authored bibliography when it includes an introductory
+  // paragraph and a list, unlike a publisher's related-links widget.
+  const authoredReading = new Set();
+  for (const h of all) {
+    if (
+      !/^h[2-5]$/.test(h.tag) ||
+      !/^further reading$/i.test(norm(text(h))) ||
+      !h.ancestors().includes(main)
+    )
+      continue;
+    const family = kids(h.parent),
+      at = family.indexOf(h);
+    if (
+      family[at + 1]?.tag !== "p" ||
+      !/^(ul|ol)$/.test(family[at + 2]?.tag) ||
+      norm(text(family[at + 1])).length < 60
+    )
+      continue;
+    authoredReading.add(h);
+    for (const sibling of family.slice(at)) {
+      if (sibling !== h && !/^(p|ul|ol)$/.test(sibling.tag)) break;
+      for (const q of sibling.iterElements()) bounds.delete(q);
+    }
+  }
   const renderChildren = (n) => {
     if (n.tag === "ol") {
       let number = Number.parseInt(n.attrs.start, 10) || 1;
@@ -438,7 +515,8 @@ export function documentContent(root, url, model, blocks, meta, schema) {
           (label === "Next Steps" &&
             n.classes().includes("mdx-content") &&
             find(n, (q) => q.classes().includes("card-group"))) ||
-          /^(?:further reading|related articles|see also)$/i.test(label) ||
+          /^(?:related articles|see also)$/i.test(label) ||
+          (/^further reading$/i.test(label) && !authoredReading.has(child)) ||
           (/^references$/i.test(label) &&
             !!notes.definitions.size &&
             !n.classes().includes("ltx_bibliography"));
@@ -469,8 +547,32 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         parts.at(-1)?.md.endsWith("**")
       )
         parts.push(pair(" "));
-      const part = render(child);
-      const gap = inlineGap(n, previous, child);
+      if (
+        typeof child === "string" &&
+        /^[\p{L}]/u.test(child) &&
+        /^(?:math|mjx-container)$/.test(previous?.tag) &&
+        parts.at(-1)?.md.endsWith("$")
+      )
+        parts.push(pair(" "));
+      const part =
+        typeof child === "string" &&
+        child.includes("\n\n") &&
+        (n.classes().includes("whitespace-pre-wrap") ||
+          n.parent?.classes().includes("whitespace-pre-wrap"))
+          ? join(
+              child.split(/\n{2,}/).map((s) => mathText(s, equations)),
+              "\n\n",
+            )
+          : render(child);
+      // An italic variable followed by an italic exponent needs its own
+      // text boundary when a reader flattens the <sup> element.
+      const power =
+        child.tag === "sup" &&
+        /^(?:i|em)$/.test(previous?.tag) &&
+        /^[\p{L}]$/u.test(text(previous)) &&
+        /^[\p{L}]$/u.test(text(child)) &&
+        kids(child).some((q) => q.tag === "em" || q.tag === "i");
+      const gap = power ? "\u2009" : inlineGap(n, previous, child);
       if (gap && part.md && parts.at(-1)?.md) parts.push(pair(gap));
       previous = child;
       if (
@@ -498,7 +600,11 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       !inNote &&
       !inTable &&
       bounds.has(n) &&
-      !(n === firstHeading && keepHeading && n.parent === main) &&
+      !(
+        n === firstHeading &&
+        keepHeading &&
+        (n.parent === main || find(n, (q) => q.tag === "br"))
+      ) &&
       !n.classes().includes("single_post__excerpt")
     )
       return pair();
@@ -645,6 +751,23 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       return pair();
     }
     if (n !== main && !isNote && ignored(n)) return pair();
+    if (
+      n.classes().includes("notetitle") &&
+      notes.definitions.size &&
+      /^notes$/i.test(norm(text(n)))
+    )
+      return pair();
+    if (
+      t === "h2" &&
+      /(?:^|\s)article-header\b/i.test(cls(n.parent)) &&
+      !firstHeading &&
+      title
+    ) {
+      const words = title.match(/[\p{L}\p{N}]+/gu) || [];
+      const heading = norm(text(n)).toLowerCase();
+      if (words.length >= 3 && words.every((w) => heading.includes(w)))
+        return pair();
+    }
     if (t === "figcaption") {
       const credit = attribution(n, renderChildren);
       if (credit) {
@@ -813,6 +936,25 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       find(n.parent, (v) => v.classes().includes("js-file-line-container"))
     )
       return pair();
+    if (t === "div" && a["data-testid"] === "markdown-code-block") {
+      const pre = find(n, (q) => q.tag === "pre");
+      if (pre) return render(pre);
+    }
+    if (t === "figure") {
+      // Repeated hero images can occur in both the header and body. Keep
+      // distinct captions on reused media, even when the URLs agree.
+      const caption = kids(n).find((q) => q.tag === "figcaption");
+      const src = caption && find(n, (q) => q.tag === "img");
+      if (src) {
+        const image = picture(src, base);
+        const key =
+          image &&
+          !find(n, (q) => q.tag === "img" && q !== src) &&
+          image.src + "\n" + norm(text(caption));
+        if (key && seenFigures.has(key)) return pair();
+        if (key) seenFigures.add(key);
+      }
+    }
     if (t === "img") {
       if (decorative(n)) return pair();
       let image = picture(n, base);
@@ -833,17 +975,39 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         if (sibling) image = picture(sibling, base) || image;
       }
       if (!image) return pair();
+      if (longform && /^https:\/\/pbs\.twimg\.com\/media\//.test(image.src)) {
+        const u = new URL(image.src);
+        if (["small", "medium"].includes(u.searchParams.get("name"))) {
+          u.searchParams.set("name", "large");
+          image.src = u.href;
+        }
+      }
       // Collapse thumbnail and lightbox copies while keeping repeated inline figures.
       const key = image.src.replace(
         /(?:-\d+x\d+|-(?:small|medium|large))?(?:\.(?:webp|jpe?g|png|avif))(?:\?.*)?$/i,
         "",
       );
-      if (key === lastImage && n.parent.tag !== "p") return pair();
+      const figure = n.ancestors().find((q) => q.tag === "figure");
+      if (
+        key === lastImage &&
+        n.parent.tag !== "p" &&
+        (!figure ||
+          figure === lastFigure ||
+          !kids(figure).some((q) => q.tag === "figcaption"))
+      )
+        return pair();
       lastImage = key;
+      lastFigure = figure;
       images.push(image);
       const caption =
         image.alt &&
-        (n.parent.tag === "noscript" ||
+        ((n.parent.tag === "noscript" &&
+          !n
+            .ancestors()
+            .some(
+              (q) =>
+                q.tag === "figure" && find(q, (v) => v.tag === "figcaption"),
+            )) ||
           (n.parent.tag === "figure" &&
             n.parent.parent?.tag === "blockquote" &&
             !find(n.parent, (q) => q.tag === "figcaption")))
@@ -864,6 +1028,17 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         return pair();
       if (decorative(n)) return pair();
       const result = chart(n);
+      const data = chartByNode.get(n);
+      if (data) {
+        cleanedStructure = true;
+        const list = data.points
+          .map((s) => "- " + escape(s).replaceAll("$", "\\$"))
+          .join("\n");
+        return pair(
+          block(result.plain.trim()) + block(data.points.join("\n")),
+          block(result.md.trim()) + block(list),
+        );
+      }
       if (result.plain.includes("\n")) cleanedStructure = true;
       else if (
         !inTable &&
@@ -884,6 +1059,8 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       kids(n.parent).filter((q) => q.tag === "img").length >= 2
     )
       return pair("\n", "\n\n");
+    if (t === "br" && n.parent.tag === "td" && !inTable)
+      return pair("\n", "\n\n  \n");
     if (t === "br") return pair("\n", "  \n");
     if (t === "hr") return pair("\n", block("---"));
     if (t === "div" && n.classes().includes("code-block") && !a["data-lang"]) {
@@ -924,6 +1101,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       const table = documentTable(n, renderChildren, records);
       inTable = wasInTable;
       if (table) {
+        renderedTable = true;
         if (
           t !== "table" ||
           find(n, (q) => q.tag === "tr" && q.attrs["aria-hidden"] === "true")
@@ -1025,13 +1203,20 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     )
       return p;
 
+    if (
+      longform &&
+      t === "span" &&
+      /font-weight:\s*(?:bold|[6-9]00)\b/i.test(a.style) &&
+      !md.includes("**")
+    )
+      return pair(plain, "**" + md.trim() + "**");
     if (/^(?:b|strong|i|em)$/.test(t)) {
       const mark = t === "b" || t === "strong" ? "**" : "*";
       const pos = n.parent.children.indexOf(n);
       const gap =
-        /\s$/.test(md) &&
+        (/\s$/.test(md) || (kids(n).length && /\s$/.test(plain))) &&
         (n.parent.children[pos + 1]?.tag === "a" ||
-          /^[\p{L}\p{N}]/u.test(text(n.parent.children[pos + 1])))
+          /^[)\p{L}\p{N}]/u.test(text(n.parent.children[pos + 1])))
           ? " "
           : "";
       const prev = n.parent.children[pos - 1];
@@ -1043,7 +1228,21 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         /[\p{L}\p{N}]$/u.test(text(n.parent.children[pos - 1]))
           ? " "
           : "";
-      return pair(plain, lead + mark + md.trim() + mark + gap);
+      // Give isolated math symbols a boundary next to operators and
+      // hyphenated infixes. Leave inline emphasis inside prose words alone.
+      const variable = mark === "*" && /^\p{L}$/u.test(md) && equations.length;
+      const before =
+        variable && typeof prev === "string" && /-\p{L}+-$/u.test(prev)
+          ? " "
+          : lead;
+      const next = n.parent.children[pos + 1];
+      const after =
+        variable &&
+        typeof next === "string" &&
+        /^(?:-\p{L}+-|[+−×÷=]\d)/u.test(next)
+          ? " "
+          : gap;
+      return pair(plain, before + mark + md.trim() + mark + after);
     }
     if (t === "sub" || (t === "sup" && !md.includes("[^")))
       return pair(plain, "<" + t + ">" + md + "</" + t + ">");
@@ -1118,6 +1317,14 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         ),
       );
     }
+    if (
+      longform &&
+      t === "div" &&
+      n.parent.classes().includes("public-DraftStyleDefault-block") &&
+      kids(n).length === 1 &&
+      kids(n)[0].tag === "a"
+    )
+      return p;
     if (BLOCK_TAGS.has(t) || a["data-as"] === "p")
       return pair(block(plain.trim()), block(md.trim()));
     return pair(plain, md);
@@ -1135,6 +1342,118 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       : intro && main.classes().includes("single_post__content")
         ? join([render(intro), render(main)])
         : render(main));
+  if (longform && !thread) {
+    const view = main
+      .ancestors()
+      .find((q) => q.attrs["data-testid"] === "twitterArticleReadView");
+    const lead =
+      view &&
+      find(
+        view,
+        (q) =>
+          q.nodeId < main.nodeId && q.attrs["data-testid"] === "tweetPhoto",
+      );
+    const hero = lead && find(lead, (q) => q.tag === "img");
+    if (hero) {
+      const start = images.length;
+      const img = render(hero);
+      if (img.md) {
+        if (images.length > start) images.unshift(images.pop());
+        content.md = img.md + content.md;
+      }
+    }
+  }
+  // A paper's download link can precede the model's first prose block.
+  // Look only at direct siblings of the paper body, away from toolbars.
+  if (!thread && equations.length && bounds.size) {
+    const pdf = kids(main).find(
+      (q) =>
+        bounds.has(q) &&
+        /^(?:a|span|p)$/.test(q.tag) &&
+        /^(?:(?:view|download|full text) )?pdf(?: version)?$/i.test(
+          norm(text(q)),
+        ) &&
+        find(q, (v) => v.tag === "a" && /\.pdf(?:$|[?#])/i.test(v.attrs.href)),
+    );
+    if (pdf && !ignored(pdf) && !control(pdf)) {
+      const a = find(
+        pdf,
+        (v) => v.tag === "a" && /\.pdf(?:$|[?#])/i.test(v.attrs.href),
+      );
+      const href = urlOf(a.attrs.href, base);
+      if (href && !content.md.includes(href) && !ignored(a) && !control(a)) {
+        const label = norm(text(pdf));
+        content.md =
+          block("[" + escape(label) + "](" + href + ")") + content.md;
+        content.plain = block(label) + content.plain;
+      }
+    }
+  }
+  if (!thread && notes.definitions.size) {
+    const lastDefinition = [...notes.definitions.keys()].at(-1);
+    const see = all.find(
+      (q) =>
+        q.tag === "p" &&
+        q.classes().includes("seealso") &&
+        q.ancestors().includes(main) &&
+        bounds.has(q) &&
+        kids(q).some((x) => x.tag === "a") &&
+        q.nodeId > lastDefinition.nodeId,
+    );
+    if (see) {
+      inNote = true;
+      const cross = render(see);
+      inNote = false;
+      content.md += cross.md;
+      content.plain += cross.plain;
+    }
+  }
+  if (letter) {
+    const footer = kids(main.parent).find((n) =>
+      n.classes().includes("letter-footer"),
+    );
+    if (footer) {
+      for (const child of kids(footer)) {
+        if (!/\bsignature-(?:delimiter|detail)\b/.test(cls(child))) continue;
+        const part = render(child);
+        content.plain += block(part.plain.trim());
+        content.md += block(part.md.trim().replace(/^--$/, "\\--"));
+      }
+    }
+  }
+  if (!thread && !letter && !renderedTable) {
+    for (const table of comparisonTables(all)) {
+      if (ignored(table) || control(table)) continue;
+      inTable = true;
+      const value = documentTable(table, renderChildren, records);
+      inTable = false;
+      if (!value?.md) continue;
+      const label = norm(table.attrs["aria-label"]);
+      content.md += block("### " + escape(label)) + value.md;
+      content.plain += block(label) + value.plain;
+      cleanedStructure = true;
+    }
+  }
+  // A subtitle next to a legacy table layout may carry the only visible credit.
+  if (!thread && firstHeading?.parent === main) {
+    const group = kids(main),
+      index = group.indexOf(firstHeading);
+    const sub = group[index + 1];
+    if (
+      sub &&
+      /^h[23]$/.test(sub.tag) &&
+      find(sub, (n) => n.tag === "a") &&
+      /\b(?:19|20)\d\d\b/.test(text(sub)) &&
+      !content.plain.includes(norm(text(sub))) &&
+      group[index + 2] &&
+      find(group[index + 2], (q) => q.tag === "table")
+    ) {
+      const label = norm(text(sub));
+      content.md =
+        block("#".repeat(+sub.tag[1]) + " " + escape(label)) + content.md;
+      content.plain = block(label) + content.plain;
+    }
+  }
   // Some layouts separate the main heading from the selected article container.
   if (!thread && (!firstHeading || bounds.has(firstHeading))) {
     const header = all.find(
@@ -1197,6 +1516,12 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     let p = cleaned(render(def, true));
     for (const next of notes.continuations.get(def) || [])
       p = cleaned(join([p, render(next, true)]));
+    if (
+      def.tag === "p" &&
+      /note\d+$/i.test(def.attrs.id) &&
+      p.plain.startsWith(number + ". ")
+    )
+      p = pair(p.plain.replace(/^\d+\.\s+/, ""), p.md.replace(/^\d+\.\s+/, ""));
     if (cls(def) === "footnote-footer")
       p = pair(p.plain.replace(/^\.\s*/, ""), p.md.replace(/^\.\s*/, ""));
     if (!p.plain && !p.md) continue;
@@ -1281,6 +1606,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     image,
     images,
     embeds,
+    charts: [...chartByNode.values()],
     equations,
     codeBlocks,
     footnotes,

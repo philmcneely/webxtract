@@ -183,20 +183,50 @@ export function discussionContent(all, base, render) {
           .filter(
             (n) =>
               n.tag === "img" &&
-              /media-gallery|status-card/.test(
-                cls(n.parent) + " " + cls(n.parent.parent),
-              ),
+              /media-gallery/.test(cls(n.parent) + " " + cls(n.parent.parent)),
           )
           .map((n) => render(n)),
       ]);
+      const card = by(box, "status-card");
+      if (card) {
+        const title = get(card, "status-card__title"),
+          description = get(card, "status-card__description");
+        const href = link(card),
+          picture = find(card, (n) => n.tag === "img");
+        const caption = escape(title);
+        const linkTo = (value) =>
+          href ? "[" + value + "](" + href + ")" : value;
+        if (picture) {
+          const image = render(picture).md.trim();
+          if (image)
+            body.md += block(
+              linkTo(image.replace(/^!\[\]/, () => "![" + caption + "]")),
+            );
+        }
+        if (title) body.md += block(linkTo(caption));
+        if (description) body.md += block(escape(description));
+        body.plain += block([title, description].filter(Boolean).join("\n"));
+      }
       author ??= name;
       if (!replies.length && author === name) main.push(body);
       else
-        replies.push(
-          entry(name + " " + handle, date(time), body, "", link(time?.parent)),
-        );
+        replies.push({
+          level:
+            by(box, "status--in-thread") && !by(box, "status--first-in-thread")
+              ? 1
+              : 0,
+          body: entry(
+            name + " " + handle,
+            date(time),
+            body,
+            "",
+            link(time?.parent),
+          ),
+        });
     }
-    return discussion(join(main, "\n\n"), replies);
+    const lead = join(main, "\n\n");
+    lead.md = main.map((p) => p.md.trim()).join("\n\n---\n\n");
+    return discussion(lead, nest(replies));
   }
   if (one("commentarea") && one("md")) {
     const [main, ...replies] = many("md").map((part) => {

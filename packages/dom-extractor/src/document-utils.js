@@ -159,7 +159,7 @@ function normalizeMarkdown(markdown) {
     if (
       /^ +$/.test(line) &&
       line.length === 2 &&
-      lines.at(-1)?.endsWith("  ")
+      (lines.at(-1)?.endsWith("  ") || (blank && lines.at(-2)?.endsWith("|")))
     ) {
       if (lines.at(-1) !== "  ") lines.push(line);
       continue;
@@ -172,8 +172,12 @@ function normalizeMarkdown(markdown) {
         /^(?:> )+ *$/.test(line)
           ? line
           : line
-              .replace(/\$[^$\n]{1,8192}\$|(?<![:$]) +([,.])/g, (s,p)=>p||s)
+              .replace(
+                /\$[^$\n]{1,8192}\$|(?<![:$]) +([,.])/g,
+                (s, p) => p || s,
+              )
               .replace(/ {2,}(?=[”’])/g, " ")
+              .replace(/ {3,}$/, "")
               .replace(/(?<! ) $/, "")
               .replace(/^( +)(?=[^\s])/, ""),
       );
