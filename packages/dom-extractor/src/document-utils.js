@@ -147,6 +147,10 @@ function normalizeMarkdown(markdown) {
     }
     if (marker) fence = marker[1].length;
     if (line === "$$") {
+      // Keep consecutive display environments distinct in the Markdown
+      // projection, including table rows rendered as standalone equations.
+      if (!math && blank && lines.at(-2) === "$$")
+        lines[lines.length - 1] = " ";
       lines.push(line);
       blank = false;
       math = !math;

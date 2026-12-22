@@ -27,6 +27,40 @@ function symbol(c) {
   if (/[\u2061-\u2064]/.test(c)) return " ";
   return c;
 }
+// A missing endpoint on a one-sided fence needs an invisible TeX delimiter.
+function fence(side, value) {
+  const mark = value.trim();
+  const named = {
+    "{": "\\{",
+    "}": "\\}",
+    "⟨": "\\langle ",
+    "⟩": "\\rangle ",
+    "⌈": "\\lceil ",
+    "⌉": "\\rceil ",
+    "⌊": "\\lfloor ",
+    "⌋": "\\rfloor ",
+    "‖": "\\Vert ",
+    "": ".",
+  };
+  if (/^[()[\]|.]$/.test(mark)) return side + mark;
+  if (Object.hasOwn(named, mark)) return side + named[mark];
+  return null;
+}
+function fencedMath(parts, a) {
+  const open = a.open ?? "(",
+    close = a.close ?? ")";
+  const left = fence("\\left", open),
+    right = fence("\\right", close);
+  const separators = Array.from((a.separators ?? ",").replace(/\s/g, ""));
+  const body = parts
+    .map((v, i) => {
+      if (!i) return v;
+      const sep = separators[Math.min(i - 1, separators.length - 1)];
+      return (sep ? symbol(sep).trimEnd() : "") + " " + v;
+    })
+    .join("");
+  return left && right ? left + body + right : open + body + close;
+}
 function tex(n, d = 0) {
   if (!n || d > 120) return "";
   if (typeof n === "string")
@@ -71,10 +105,22 @@ function tex(n, d = 0) {
     n.tag === "mjx-mfrac" && n.children[0]?.tag === "mjx-frac"
       ? n.children[0].children
       : n.children;
-  const parts = children.map((c) => tex(c, d + 1)).filter(Boolean);
+  // Discard indentation, but never compact empty positional operands.
+  // An empty subscript, numerator or cell must not consume the next value.
+  const positional =
+    /^(?:mfrac|mroot|msub|msup|msubsup|munder|mover|munderover|mtr|mlabeledtr|mfenced)$/.test(
+      n.tag,
+    );
+  const parts = [];
+  for (const child of children) {
+    const value = tex(child, d + 1);
+    if (value || (positional && typeof child !== "string")) parts.push(value);
+  }
   const [x = "", y = "", z = ""] = parts;
   const s = parts.join(/^(?:mi|mn|mo)$/.test(tag) ? "" : " ");
   switch (tag) {
+    case "mfenced":
+      return fencedMath(parts, a);
     case "mrow":
       if (
         parts.length === 3 &&
@@ -109,7 +155,7 @@ function tex(n, d = 0) {
       return x + "^{" + y + "}";
     case "msubsup":
     case "munderover":
-      return x + "_{" + y + "}^{" + z + "}";
+      return x + (y ? "_{" + y + "}" : "") + (z ? "^{" + z + "}" : "");
     case "mover":
       return "\\overset{" + y.trim().replace(/˙|̇/g, "\\cdot") + "}{" + x + "}";
     case "mlabeledtr":

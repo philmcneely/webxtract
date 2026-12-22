@@ -219,3 +219,61 @@ test("static diagrams recover utility colors and typography without page CSS", a
   assert.match(r.content, /role="img" aria-label="Two traces"/);
   assert.doesNotMatch(r.content, /aria-hidden/);
 });
+
+test("empty MathML arguments retain their positions in scripts, fractions and matrices", async () => {
+  const doc = await read(
+    [
+      "<math><msubsup><mi>x</mi> <mrow></mrow>\n<mn>2</mn></msubsup></math>",
+      "<math><msubsup><mi>t</mi><mi>i</mi><mrow/></msubsup></math>",
+      "<math><mfrac><mrow></mrow><mi>b</mi></mfrac></math>",
+      "<math><mtable><mtr><mtd></mtd><mtd><mi>z</mi></mtd></mtr>\n<mtr><mtd><mi>b</mi></mtd><mtd></mtd></mtr></mtable></math>",
+    ]
+      .map((v) => "<p>" + v + "</p>")
+      .join(""),
+  );
+  assert.deepEqual(
+    doc.equations.map((eq) => eq.latex),
+    [
+      "x^{2}",
+      "t_{i}",
+      "\\frac{}{b}",
+      "\\begin{aligned} & z \\\\ b & \\end{aligned}",
+    ],
+  );
+  assert.match(doc.contentMarkdown, /x\^\{2\}/);
+  assert.match(doc.content, /x\^\{2\}/);
+});
+
+test("MathML fences preserve arguments, separator lists and empty endpoints", async () => {
+  const r = await read(
+    [
+      "<mfenced><mi>a</mi> <mi>b</mi></mfenced>",
+      '<mfenced open="[" close=")" separators="; ,"><mi>x</mi> <mi>y</mi><mi>z</mi><mn>4</mn></mfenced>',
+      '<mfenced open="{" close="" separators=""><mi>x</mi><mo>+</mo><mi>y</mi></mfenced>',
+      '<mfenced open="|" close="|"><mi>t</mi></mfenced>',
+    ]
+      .map((v) => "<p><math>" + v + "</math></p>")
+      .join(""),
+  );
+  assert.deepEqual(
+    r.equations.map((eq) => eq.latex),
+    [
+      "\\left(a, b\\right)",
+      "\\left[x; y, z, 4\\right)",
+      "\\left\\{x + y\\right.",
+      "\\left|t\\right|",
+    ],
+  );
+});
+
+test("adjacent display equations remain separate in Markdown and HTML", async () => {
+  const r = await read(
+    '<table class="ltx_equationgroup"><tr><td><math><mi>a</mi></math></td><td><math><mi>b</mi></math></td></tr></table>',
+  );
+  assert.deepEqual(
+    r.equations.map((e) => e.latex),
+    ["a", "b"],
+  );
+  assert.equal(dom(r.content).querySelectorAll("span.math").length, 2);
+  assert.equal(r.contentMarkdown, "$$\na\n$$\n \n$$\nb\n$$");
+});
