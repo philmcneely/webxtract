@@ -51,7 +51,7 @@ export function trimPage(s, preserve = false) {
         if (
           /<(?:article|main)\b/i.test(section) ||
           (t === "form" && section.length > 12000) ||
-          (preserve && (t==="noscript" || t==="aside" && (!/^<aside\b[^>]*\b(?:widget|post-aside|footer-text-wrap)\b/i.test(section)||/foot(?:note|def)/i.test(section)) || t==="svg"&&/<text\b/i.test(section) || t==="footer"&&/foot(?:note|def)/i.test(section))) ||
+          (preserve && (t==="noscript" || t==="aside" && (!/^<aside\b[^>]*\b(?:widget|post-aside|footer-text-wrap)\b/i.test(section)||/foot(?:note|def)/i.test(section)) || t==="svg"&&/(?:<(?:text|desc)\b|<svg\b[^>]*\baria-label=[^>]*\brole=["'](?:img|graphics-symbol)["']|<svg\b[^>]*\brole=["'](?:img|graphics-symbol)["'][^>]*\baria-label=)/i.test(section) || t==="footer"&&/foot(?:note|def)/i.test(section))) ||
           (t === "footer" && /author|byline|ld\+json/i.test(section))
         )
           out += section;

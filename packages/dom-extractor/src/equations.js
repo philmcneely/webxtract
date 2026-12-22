@@ -42,7 +42,32 @@ function tex(n, d = 0) {
   if (tag === "mtext") return "\\text{" + text(n) + "}";
   if (tag === "annotation" || tag === "annotation-xml" || tag === "mspace")
     return "";
-  const parts = n.children.map((c) => tex(c, d + 1)).filter(Boolean);
+  // MathJax CHTML stores numerator/denominator in layout wrappers and
+  // places upper scripts before lower scripts. Plain MathML uses source order.
+  if (n.tag === "mjx-surd") return "";
+  if (n.tag === "mjx-munderover" && n.children[0]?.tag === "mjx-over") {
+    const base = n.children.find((c) => c.tag === "mjx-box");
+    if (base) return tex(base, d + 1) + "^{" + tex(n.children[0], d + 1) + "}";
+  }
+  if (n.tag === "mjx-msubsup") {
+    const scripts = n.children
+      .find((c) => c.tag === "mjx-script")
+      ?.children.filter((c) => c.tag && c.tag !== "mjx-spacer");
+    if (scripts?.length === 2)
+      return (
+        tex(n.children[0], d + 1) +
+        "_{" +
+        tex(scripts[1], d + 1) +
+        "}^{" +
+        tex(scripts[0], d + 1) +
+        "}"
+      );
+  }
+  const children =
+    n.tag === "mjx-mfrac" && n.children[0]?.tag === "mjx-frac"
+      ? n.children[0].children
+      : n.children;
+  const parts = children.map((c) => tex(c, d + 1)).filter(Boolean);
   const [x = "", y = "", z = ""] = parts;
   const s = parts.join(/^(?:mi|mn|mo)$/.test(tag) ? "" : " ");
   switch (tag) {
@@ -69,7 +94,15 @@ function tex(n, d = 0) {
       return x + "_{" + y + "}^{" + z + "}";
     case "mover":
       return "\\overset{" + y.replace(/˙|̇/g, "\\cdot") + "}{" + x + "}";
+    case "mlabeledtr":
+      return (
+        parts.slice(1).join(" ") +
+        " " +
+        x.replace(/\\text\{([()])\}/g, "$1").replace(/⋆/g, "\\star")
+      );
     case "mtable":
+      if (parts.length === 1 && n.children.some((c) => c.tag === "mlabeledtr"))
+        return x;
       return "\\begin{aligned}" + parts.join(" \\\\ ") + "\\end{aligned}";
     case "mtr":
       return parts.join(" & ");
@@ -108,6 +141,13 @@ export function equation(n) {
   if (!source) {
     if (
       t === "img" &&
+      /(?:^|\s)latex(?:\s|$)/i.test(c) &&
+      a.alt &&
+      /(?:latex\.php|[?&]latex=)/.test(a.src)
+    )
+      source = a.alt;
+    else if (
+      t === "img" &&
       (a.alt?.includes("\\") || /codecogs|\/formula\/|cht=tx/.test(a.src))
     )
       source = imageFormula(a);
@@ -143,6 +183,7 @@ export function equation(n) {
   if (t === "mjx-container" && !find(n, (v) => v.tag === "annotation"))
     source = source
       .replace(/\s+/g, " ")
+      .replace(/ (})/g, "$1")
       .replace(/\\left\( /g, "\\left(")
       .replace(/ \\right\)/g, "\\right)")
       .replace(/(\\[a-zA-Z]+) ([_^])/g, "$1$2");

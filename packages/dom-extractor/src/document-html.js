@@ -1,3 +1,4 @@
+import { tableMarkup } from "./document-table.js";
 import { Parser } from "htmlparser2";
 import { Marked } from "marked";
 import { urlOf } from "./document-utils.js";
@@ -6,7 +7,7 @@ const escapeText = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const attr = (s) => escapeText(s).replaceAll('"', "&quot;");
 const tags = new Set(
-  "p h1 h2 h3 h4 h5 h6 hr br blockquote pre code strong em del sub sup ul ol li a img table thead tbody tr th td span".split(
+  "p h1 h2 h3 h4 h5 h6 hr br blockquote pre code strong em del sub sup ul ol li a img table caption thead tbody tfoot tr th td span".split(
     " ",
   ),
 );
@@ -56,6 +57,8 @@ const markdown = new Marked({
   ],
   renderer: {
     html({ text }) {
+      const block = this.options.semanticBlocks?.get(text.trim());
+      if (block) return block;
       // Only these fixed tags are emitted as Markdown by our renderer.
       return /^<\/?(?:br|sub|sup)>$/i.test(text) ? text : escapeText(text);
     },
@@ -64,14 +67,24 @@ const markdown = new Marked({
 
 // Treat even generated Markdown as untrusted. Rebuild a restricted fragment
 // instead of forwarding raw markup, styles or arbitrary source attributes.
-function fragment(source, base, embeds) {
+function fragment(source, base, embeds, records = []) {
   if (!source) return "";
   const parts = [];
+  const diagrams = new Map();
   const parser = new Parser({
+    oncomment(data) {
+      if (diagrams.has(data)) parts.push(diagrams.get(data));
+    },
     onopentag(tag, a) {
       if (!tags.has(tag)) return;
       let attrs = "";
-      if (tag === "img" || tag === "a") {
+      if (tag === "th" || tag === "td") {
+        if (/^(?:row|col|rowgroup|colgroup)$/.test(a.scope))
+          attrs += ' scope="' + a.scope + '"';
+        for (const key of ["rowspan", "colspan"])
+          if (/^\d{1,4}$/.test(a[key]))
+            attrs += " " + key + '="' + a[key] + '"';
+      } else if (tag === "img" || tag === "a") {
         const image = tag === "img";
         const raw = image ? a.src : a.href;
         const href = urlOf(raw, raw?.startsWith("#") ? null : base, !image);
@@ -107,14 +120,39 @@ function fragment(source, base, embeds) {
       parts.push(escapeText(s));
     },
   });
-  parser.end(markdown.parse(source));
+  // Match complete generated blocks in order. A marker never accepted from
+  // input lets the Markdown parser preserve surrounding lists and headings.
+  const semanticBlocks = new Map();
+  if (records.length) {
+    let marker = "<!--wx-block-",
+      cursor = 0;
+    while (source.includes(marker)) marker += "_";
+    const chunks = [];
+    for (const record of records) {
+      const at = source.indexOf(record.source, cursor);
+      if (at < 0 || (at && source[at - 1] !== "\n")) continue;
+      const key = marker + semanticBlocks.size + "-->";
+      if (record.diagram) {
+        diagrams.set(key.slice(4, -3), record.diagram);
+        semanticBlocks.set(key, key);
+      } else
+        semanticBlocks.set(
+          key,
+          tableMarkup(record, (md) => markdown.parseInline(md)),
+        );
+      chunks.push(source.slice(cursor, at), key);
+      cursor = at + record.source.length;
+    }
+    source = chunks.join("") + source.slice(cursor);
+  }
+  parser.end(markdown.parse(source, { semanticBlocks }));
   return parts.join("").trim();
 }
 
-export function documentHtml(body, notes, media, base) {
+export function documentHtml(body, notes, media, base, records) {
   const embeds = new Set(media.map((v) => v.src));
   try {
-    let html = fragment(body, base, embeds);
+    let html = fragment(body, base, embeds, records);
     if (notes.length) {
       html += '<section class="footnotes"><ol>';
       for (const note of notes) {

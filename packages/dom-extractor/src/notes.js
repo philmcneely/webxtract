@@ -100,6 +100,29 @@ export function collectNotes(all) {
       } else if (part) part.children.push(ch);
     }
   }
+  // LaTeXML references may be absolute URLs. Resolve only bibliography
+  // entries actually present in this document and keep bibliography order.
+  const bibliography = new Map();
+  for (const n of all) {
+    if (n.tag !== "a" || !n.classes().includes("ltx_ref")) continue;
+    const id = n.attrs.href?.split("#")[1],
+      def = targets.get(id);
+    if (
+      def?.classes().includes("ltx_bibitem") &&
+      n.ancestors().some((q) => q.tag === "cite")
+    )
+      bibliography.set(n, def);
+  }
+  if (bibliography.size) {
+    const defs = new Set(bibliography.values());
+    for (const def of all)
+      if (defs.has(def)) {
+        definitions.set(def, definitions.size + 1);
+        for (const q of kids(def))
+          if (q.classes().includes("ltx_tag_bibitem")) skip.add(q);
+      }
+    for (const [n, def] of bibliography) connect(n, def);
+  }
   for (const [marker, body] of inline)
     if (skip.has(marker) && marker.attrs.id) targets.set(marker.attrs.id, body);
   for (const n of all) {

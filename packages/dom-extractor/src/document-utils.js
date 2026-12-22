@@ -172,7 +172,7 @@ function normalizeMarkdown(markdown) {
         /^(?:> )+ *$/.test(line)
           ? line
           : line
-              .replace(/(?<![:$]) +([,.])/g, "$1")
+              .replace(/\$[^$\n]{1,8192}\$|(?<![:$]) +([,.])/g, (s,p)=>p||s)
               .replace(/ {2,}(?=[”’])/g, " ")
               .replace(/(?<! ) $/, "")
               .replace(/^( +)(?=[^\s])/, ""),

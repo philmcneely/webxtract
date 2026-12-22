@@ -1,3 +1,12 @@
+import { staticDiagram } from "./document-diagram.js";
+import {
+  control,
+  decorative,
+  inlineGap,
+  attribution,
+  chart,
+} from "./document-cleanup.js";
+import { tableCandidate, documentTable } from "./document-table.js";
 import { documentHtml } from "./document-html.js";
 import { documentMetadata, countWords } from "./document-metadata.js";
 import { discussionContent } from "./discussions.js";
@@ -38,6 +47,8 @@ function selectRoot(all, root) {
     (n) =>
       n.attrs.hidden != null &&
       n.tag === "div" &&
+      n.attrs.role !== "tabpanel" &&
+      !n.ancestors().some((v) => v.attrs.role === "tabpanel") &&
       find(n, (x) => x.tag === "h1") &&
       find(n, (x) => x.tag === "p" && text(x).length > 100),
   );
@@ -85,12 +96,25 @@ function ignored(n) {
   )
     return true;
   if (/^(?:digestPostEmbed-|infobox\b)/.test(c)) return true;
+  if (
+    t === "div" &&
+    /(?:^|\s)sm:hidden\b/.test(c) &&
+    kids(n.parent).some((v) =>
+      /(?:^|\s)hidden\s.*sm:(?:flex|block|grid)/.test(cls(v)),
+    ) &&
+    find(n, (q) => q.tag === "svg")
+  )
+    return true;
   if (/(?:^|\s)(?:md|lg|xl):hidden(?:\s|$)/.test(c)) return true;
   if (
-    n.tag === "p" &&
+    (n.tag === "p" ||
+      n.tag === "table" ||
+      (n.tag === "div" &&
+        /\bhidden\b/.test(c) &&
+        find(n, (q) => q.tag === "table" || q.tag === "svg"))) &&
     /(?:^|\s)hidden\s/.test(c) &&
-    /\b(?:md|lg|xl):(?:block|inline|flex|grid)(?:\s|$)/.test(c) &&
-    !a.hidden &&
+    /\b(?:sm|md|lg|xl):(?:block|inline|flex|grid|table)(?:\s|$)/.test(c) &&
+    a.hidden == null &&
     !a.style?.includes("display:none")
   )
     return false;
@@ -160,7 +184,7 @@ function picture(n, base) {
   ]) {
     if (!set || /^\s*data:/i.test(set)) continue;
     const links = set
-      .split(",")
+      .split(/,\s+|,(?=https?:\/\/)/)
       .map((s) => s.trim().split(/\s+/))
       .sort((x, y) => parseFloat(y[1]) - parseFloat(x[1]));
     for (const row of links) candidates.push(row[0]);
@@ -176,9 +200,12 @@ function picture(n, base) {
   ]) {
     if (raw?.trim() && (src = urlOf(raw, base))) break;
   }
+  if (/\bmedia-gallery__item-thumbnail\b/.test(cls(n.parent)))
+    src = urlOf(n.parent.attrs.href, base) || src;
   if (
     !src ||
-    (a.width && +a.width < 50 && a.height && +a.height < 50) ||
+    (/\bavatar\b/i.test(alt) && +a.width <= 64 && +a.height <= 64) ||
+    (!alt && +a.width === 1 && +a.height === 1) ||
     /avatar|emoji|tracking-pixel/i.test(cls(n)) ||
     /\/max\/\d{1,2}\/.*\?q=\d+|\/cleardot\.gif/.test(src)
   )
@@ -344,6 +371,9 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     blocks,
     notes,
   );
+  const records = [];
+  let cleanedStructure = false,
+    inTable = false;
   const embeds = [],
     images = [],
     codeBlocks = [],
@@ -396,6 +426,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     }
     const parts = [];
     let tail = false;
+    let previous;
     for (const child of n.children) {
       if (
         child.tag &&
@@ -407,7 +438,9 @@ export function documentContent(root, url, model, blocks, meta, schema) {
             n.classes().includes("mdx-content") &&
             find(n, (q) => q.classes().includes("card-group"))) ||
           /^(?:further reading|related articles|see also)$/i.test(label) ||
-          (/^references$/i.test(label) && !!notes.definitions.size);
+          (/^references$/i.test(label) &&
+            !!notes.definitions.size &&
+            !n.classes().includes("ltx_bibliography"));
       }
       if (tail) continue;
       if (
@@ -436,6 +469,9 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       )
         parts.push(pair(" "));
       const part = render(child);
+      const gap = inlineGap(n, previous, child);
+      if (gap && part.md && parts.at(-1)?.md) parts.push(pair(gap));
+      previous = child;
       if (
         child.tag === "span" &&
         child.classes().includes("tooltip-trigger") &&
@@ -459,6 +495,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     if (
       !inDiscussion &&
       !inNote &&
+      !inTable &&
       bounds.has(n) &&
       !(n === firstHeading && keepHeading && n.parent === main) &&
       !n.classes().includes("single_post__excerpt")
@@ -469,6 +506,17 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       (!isNote && (notes.skip.has(n) || notes.definitions.has(n)))
     )
       return pair();
+    if (
+      t === "cite" &&
+      n.classes().includes("ltx_cite") &&
+      kids(n).length &&
+      kids(n).every((q) => notes.refs.has(q)) &&
+      n.children.every((q) => typeof q !== "string" || /^[\s,;\[\]]*$/.test(q))
+    )
+      return join(
+        kids(n).map((q) => render(q)),
+        " ",
+      );
     if (citationIds.has(n)) {
       const id = citationIds.get(n);
       used.add(id);
@@ -559,7 +607,50 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       /^(?:#S|#A|#eq)/.test(a.href)
     )
       return renderChildren(n);
+    if (
+      t === "ul" &&
+      (a["aria-label"] === "Series" || /legend/i.test(c)) &&
+      n
+        .ancestors()
+        .some(
+          (q) =>
+            q.tag === "figure" &&
+            find(q, (v) => v.tag === "text" && /axis[-_]?label/i.test(cls(v))),
+        )
+    )
+      return pair();
+    if (
+      t === "button" &&
+      inTable &&
+      a["aria-expanded"] != null &&
+      (n.parent.tag === "th" ||
+        /^(?:rowheader|columnheader)$/.test(n.parent.attrs.role) ||
+        n.parent.attrs["aria-colspan"])
+    )
+      return renderChildren(n);
+    if (
+      t === "button" &&
+      n.parent.attrs["data-keyword"] &&
+      a["aria-haspopup"] === "dialog" &&
+      n.ancestors().some((q) => q.tag === "p")
+    )
+      return renderChildren(n);
+    if (n !== main && !isNote && control(n)) {
+      if (
+        a.hidden == null &&
+        (a["aria-hidden"] === "true" || a.role === "tablist" || t === "aside")
+      )
+        cleanedStructure = true;
+      return pair();
+    }
     if (n !== main && !isNote && ignored(n)) return pair();
+    if (t === "figcaption") {
+      const credit = attribution(n, renderChildren);
+      if (credit) {
+        cleanedStructure = true;
+        return credit;
+      }
+    }
     if (c.includes("not-machine:hidden") && n.parent?.tag.match(/^h[1-6]$/))
       return pair();
     if (t === "a" && a.href?.startsWith("#") && /^[↩↵]/.test(text(n)))
@@ -580,6 +671,13 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       t === "p" &&
       /^For more on this topic$/i.test(norm(text(n))) &&
       find(n.parent, (q) => /^digestPostEmbed-/.test(cls(q)))
+    )
+      return pair();
+    if (
+      t === "span" &&
+      n.classes().includes("invisible") &&
+      n.parent.tag === "a" &&
+      /^https?:\/\/$/.test(text(n))
     )
       return pair();
     if (t === "span" && /^citation/.test(c) && a["aria-hidden"] === "true")
@@ -715,6 +813,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     )
       return pair();
     if (t === "img") {
+      if (decorative(n)) return pair();
       let image = picture(n, base);
       if (
         image &&
@@ -760,11 +859,22 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       );
     }
     if (t === "svg") {
-      const s = Array.from(n.iterElements())
-        .filter((v) => v.tag === "text")
-        .map((v) => norm(text(v)))
-        .join(" ");
-      return pair(s, escape(s));
+      if (a.role === "graphics-symbol" && !inTable) return pair();
+      if (decorative(n)) return pair();
+      const result = chart(n);
+      if (result.plain.includes("\n")) cleanedStructure = true;
+      else if (
+        !inTable &&
+        n.parent.tag !== "p" &&
+        a.role !== "graphics-symbol"
+      ) {
+        const diagram = staticDiagram(n);
+        if (diagram) {
+          records.push({ source: diagram, diagram });
+          return pair(block(result.plain), block(diagram));
+        }
+      }
+      return result;
     }
     if (
       t === "br" &&
@@ -806,56 +916,18 @@ export function documentContent(root, url, model, blocks, meta, schema) {
         mark = delimiter(s);
       return pair(s, mark + s + mark);
     }
-    if (
-      t === "table" &&
-      !find(
-        n,
-        (q) =>
-          q !== n &&
-          (q.tag === "table" || /^(?:gutter|lntd|rouge-gutter)\b/.test(cls(q))),
-      )
-    ) {
-      const caption = kids(n).find((v) => v.tag === "caption");
-      const rows = Array.from(n.iterElements())
-        .filter(
-          (v) =>
-            v.tag === "tr" ||
-            (v.tag === "thead" && kids(v).some((q) => q.tag === "th")),
+    if (tableCandidate(n)) {
+      const wasInTable = inTable;
+      inTable = t !== "table" || !!find(n, (q) => q.tag === "th");
+      const table = documentTable(n, renderChildren, records);
+      inTable = wasInTable;
+      if (table) {
+        if (
+          t !== "table" ||
+          find(n, (q) => q.tag === "tr" && q.attrs["aria-hidden"] === "true")
         )
-        .map((v) =>
-          kids(v)
-            .filter((q) => q.tag === "td" || q.tag === "th")
-            .map((q) => cleaned(renderChildren(q))),
-        )
-        .filter((row) => row.length);
-      if (rows.length && !rows.some((row) => row.some((cell) => cell.md)))
-        return pair();
-      if (rows.length) {
-        const cols = rows.reduce((v, r) => Math.max(v, r.length), 0);
-        if (cols === 1 && !find(n, (q) => q.tag === "th" || q.tag === "math"))
-          return join(rows.flat(), "\n\n");
-        const table = rows.map(
-          (row) =>
-            "| " +
-            row
-              .map((p) =>
-                p.md
-                  .replace(/\|/g, "\\|")
-                  .replace(/^```[\s\S]*?^```$/gm, (m) => m.replace(/\n/g, " "))
-                  .replace(/ *\n+/g, "<br>"),
-              )
-              .join(" | ") +
-            " |",
-        );
-        if (cols * rows.length <= 100000)
-          table.splice(1, 0, "| " + "--- | ".repeat(cols).trim());
-        return pair(
-          block(
-            rows.map((row) => row.map((p) => p.plain).join(" ")).join("\n"),
-          ),
-          (caption ? block(norm(renderChildren(caption).md)) : "") +
-            block(table.join("\n")),
-        );
+          cleanedStructure = true;
+        return table;
       }
     }
     const p = renderChildren(n);
@@ -870,6 +942,20 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     if (t === "a") {
       if (n.ancestors().some((n) => /^h[1-6]$/.test(n.tag))) return p;
       if (md.includes("![")) {
+        // A link around a figure must not wrap paragraphs or a caption in
+        // Markdown link syntax. Only link the image itself.
+        if (md.trim().includes("\n") && find(n, (q) => q.tag === "figure")) {
+          const url = urlOf(a.href, base, true);
+          return pair(
+            plain,
+            url
+              ? md.replace(
+                  /^(!\[.*?\]\([^\n]+?\))$/m,
+                  (_, m) => "[" + m + "](" + url + ")",
+                )
+              : md,
+          );
+        }
         const dest = urlOf(a.href, base, true);
         if (
           dest &&
@@ -900,10 +986,13 @@ export function documentContent(root, url, model, blocks, meta, schema) {
           ),
         );
       if (find(n, (q) => BLOCK_TAGS.has(q.tag))) return p;
+      md = md.replace(/&lt;([a-z][\w-]*)&gt;/gi, "\\<$1>");
       const spaced =
         /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(plain) ||
         /zh|ja/.test(all[0]?.attrs.lang);
       const gap = spaced ? " " : "";
+      const lead =
+        !spaced && /^\s/.test(plain) && n.parent.tag === "span" ? " " : "";
       const href = (
         a.href?.startsWith("#")
           ? urlOf(a.href, null, true)
@@ -914,7 +1003,8 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       return pair(
         gap + plain + gap,
         href
-          ? gap +
+          ? lead +
+              gap +
               "[" +
               md.trim() +
               "](" +
@@ -932,14 +1022,28 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       n.ancestors().some((n) => /^h[1-6]$/.test(n.tag))
     )
       return p;
-    if (t === "b" || t === "strong")
-      return pair(plain, "**" + md.trim() + "**");
-    if (t === "i" || t === "em") return pair(plain, "*" + md.trim() + "*");
-    if (
-      t === "sub" ||
-      (t === "sup" &&
-        (/ltx_/.test(c) || (n.parent.tag === "blockquote" && /^\d+$/.test(md))))
-    )
+
+    if (/^(?:b|strong|i|em)$/.test(t)) {
+      const mark = t === "b" || t === "strong" ? "**" : "*";
+      const pos = n.parent.children.indexOf(n);
+      const gap =
+        /\s$/.test(md) &&
+        (n.parent.children[pos + 1]?.tag === "a" ||
+          /^[\p{L}\p{N}]/u.test(text(n.parent.children[pos + 1])))
+          ? " "
+          : "";
+      const prev = n.parent.children[pos - 1];
+      if (prev?.tag === "sup" && /^\d+$/.test(text(prev)))
+        return pair(" " + plain, " " + mark + md.trim() + mark);
+      const lead =
+        /^\s/.test(md) &&
+        pos > 0 &&
+        /[\p{L}\p{N}]$/u.test(text(n.parent.children[pos - 1]))
+          ? " "
+          : "";
+      return pair(plain, lead + mark + md.trim() + mark + gap);
+    }
+    if (t === "sub" || (t === "sup" && !md.includes("[^")))
       return pair(plain, "<" + t + ">" + md + "</" + t + ">");
     if (t === "del" || t === "s") return pair(plain, "~~" + md.trim() + "~~");
     if (t === "li" && !isNote)
@@ -1132,6 +1236,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
   const bodyText =
     model.isArticle &&
     !thread &&
+    !cleanedStructure &&
     !equations.length &&
     !codeBlocks.length &&
     !footnotes.length &&
@@ -1168,6 +1273,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       footnotes,
       embeds,
       base,
+      records,
     ),
     contentMarkdown: md || escape(model.bodyText || ""),
     image,
