@@ -5,15 +5,17 @@ import { gzipSync } from "node:zlib";
 import { extract, extractMany, ExtractError } from "../dist/index.js";
 import { chooseBlocks } from "../src/selection.js";
 
-test("combined gzip size is under 99 decimal kB", () => {
-  const bytes = ["../dist/index.js", "../dist/tiny.bin"].reduce(
-    (sum, file) =>
-      sum +
-      gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 })
-        .length,
-    0,
-  );
-  assert.ok(bytes < 99000, `Expected <99000 B gzipped, got ${bytes}`);
+test("combined gzip size stays within 150 decimal kB for both targets", () => {
+  for (const js of ["../dist/index.js", "../../../site/webxtract.browser.mjs"]) {
+    const bytes = [js, "../dist/tiny.bin"].reduce(
+      (sum, file) =>
+        sum +
+        gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 })
+          .length,
+      0,
+    );
+    assert.ok(bytes <= 150000, `Expected <=150000 B gzipped, got ${bytes}`);
+  }
 });
 
 test("rejects invalid or oversized inputs", async () => {

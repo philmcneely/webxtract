@@ -1,0 +1,166 @@
+import {
+  cls,
+  find,
+  text,
+  escape,
+  pair,
+  block,
+  delimiter,
+} from "./document-utils.js";
+
+// Prefer the author's source. Translate presentation MathML only when it
+// is the best remaining representation, including MathJax assistive trees.
+const names =
+  "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega sum prod int infty partial nabla times cdot cdot neq leq geq pm rightarrow in forall exists approx ldots hdots phi mp sqrt".split(
+    " ",
+  );
+const commands = new Map(
+  Array.from("αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΥΦΨΩ∑∏∫∞∂∇×⋅·≠≤≥±→∈∀∃≈…⋯ϕ∓√").map(
+    (c, i) => [c, names[i]],
+  ),
+);
+function symbol(c) {
+  if (commands.has(c)) return "\\" + commands.get(c) + " ";
+  if (c === "(" || c === "[") return "\\left" + c;
+  if (c === ")" || c === "]") return "\\right" + c;
+  if (c === "−") return "-";
+  if (/[\u2061-\u2064]/.test(c)) return " ";
+  return c;
+}
+function tex(n, d = 0) {
+  if (!n || d > 120) return "";
+  if (typeof n === "string")
+    return Array.from(n.trim().normalize("NFKC"), symbol).join("");
+  const tag = n.tag.replace(/^mjx-/, ""),
+    a = n.attrs;
+  if (tag === "c") {
+    const code = parseInt(cls(n).match(/mjx-c([A-Fa-f\d]+)/)?.[1], 16);
+    return code > 0 && code <= 0x10ffff
+      ? tex(String.fromCodePoint(code), d + 1)
+      : "";
+  }
+  if (tag === "mtext") return "\\text{" + text(n) + "}";
+  if (tag === "annotation" || tag === "annotation-xml" || tag === "mspace")
+    return "";
+  const parts = n.children.map((c) => tex(c, d + 1)).filter(Boolean);
+  const [x = "", y = "", z = ""] = parts;
+  const s = parts.join(/^(?:mi|mn|mo)$/.test(tag) ? "" : " ");
+  switch (tag) {
+    case "mfrac":
+      return (
+        (a.linethickness === "0" ? "\\genfrac{}{}{0pt}{}" : "\\frac") +
+        "{" +
+        x +
+        "}{" +
+        y +
+        "}"
+      );
+    case "msqrt":
+      return "\\sqrt{" + s + "}";
+    case "mroot":
+      return "\\sqrt[" + y + "]{" + x + "}";
+    case "msub":
+    case "munder":
+      return x + "_{" + y + "}";
+    case "msup":
+      return x + "^{" + y + "}";
+    case "msubsup":
+    case "munderover":
+      return x + "_{" + y + "}^{" + z + "}";
+    case "mover":
+      return "\\overset{" + y.replace(/˙|̇/g, "\\cdot") + "}{" + x + "}";
+    case "mtable":
+      return "\\begin{aligned}" + parts.join(" \\\\ ") + "\\end{aligned}";
+    case "mtr":
+      return parts.join(" & ");
+    case "mi":
+      if (a.mathvariant === "bold") return "\\mathbf{" + s + "}";
+  }
+  return s;
+}
+function imageFormula(a) {
+  if (/\\[a-z]+(?:\b|\{)/i.test(a.alt || "")) return a.alt;
+  try {
+    const u = new URL(a.src, "https://localhost/");
+    const s = /codecogs\.com$/.test(u.hostname)
+      ? u.search.slice(1)
+      : u.searchParams.get("cht") === "tx"
+        ? u.searchParams.get("chl")
+        : u.pathname.split("/formula/")[1];
+    return s ? decodeURIComponent(s) : "";
+  } catch {
+    return "";
+  }
+}
+export function equation(n) {
+  const a = n.attrs,
+    t = n.tag,
+    c = cls(n);
+  let source =
+    a["data-math"] ||
+    a["data-tex"] ||
+    a["data-latex"] ||
+    (/hurmet-tex/.test(c) && a["data-entry"]);
+  let display =
+    a.display === "block" ||
+    a.display === "true" ||
+    /math-(?:display|block)|katex-display|aligncenter/.test(c);
+  if (!source) {
+    if (
+      t === "img" &&
+      (a.alt?.includes("\\") || /codecogs|\/formula\/|cht=tx/.test(a.src))
+    )
+      source = imageFormula(a);
+    else if (t === "script" && /^math\/tex/.test(a.type)) {
+      source = text(n);
+      display = /display/.test(a.type);
+    } else if (
+      t === "math" ||
+      t === "mjx-container" ||
+      /(?:^|\s)(?:katex|katex-display|mwe-math-element)(?:\s|$)/.test(c)
+    ) {
+      const m = find(n, (q) => q.tag === "math");
+      const annotation = find(
+        n,
+        (q) => q.tag === "annotation" && /tex/i.test(q.attrs.encoding),
+      );
+      display ||= m?.attrs.display === "block";
+      source =
+        m?.attrs.alttext ||
+        text(annotation) ||
+        tex(m || find(n, (q) => q.tag === "mjx-math"));
+    }
+  }
+  if (!source) return null;
+  const latex = source.trim().replace(/^\{\\displaystyle\s+([\s\S]*)\}$/, "$1");
+  return latex ? { latex, display } : null;
+}
+
+export function mathMarkdown({ latex, display }) {
+  // Some Markdown consumers interpret literal tags inside dollar fences.
+  if (/<\/?[a-z][^>]*>/i.test(latex)) {
+    const fence = delimiter(latex, 3);
+    return block(fence + "\n" + latex + "\n" + fence);
+  }
+  return display ? block("$$\n" + latex + "\n$$") : "$" + latex + "$";
+}
+
+// Read delimited source only in ordinary text nodes, never in code fences.
+export function mathText(raw, equations) {
+  const s = raw.replace(/\s+/g, " ");
+  if (!s.includes("$") && !s.includes("\\")) return pair(s, escape(s));
+  let md = "",
+    start = 0;
+  const delimiters =
+    /\$\$([^$]{1,8192})\$\$|\\\[([^\]]{1,8192})\\\]|\\\((.{1,2048}?)\\\)|(?<![\\$])\$(?![\s$])([^$]{1,1024}?)\$(?!\d)/g;
+  for (const m of s.matchAll(delimiters)) {
+    const latex = (m[1] || m[2] || m[3] || m[4]).trim();
+    if (!latex || (m[4] && (/^\d[\d,.]*\s+/.test(latex) || /\s$/.test(m[4]))))
+      continue;
+    const display = !!m[2] || (!!m[1] && s.trim() === m[0]);
+    equations.push({ latex, display });
+    md += escape(s.slice(start, m.index)) + mathMarkdown({ latex, display });
+    start = m.index + m[0].length;
+  }
+  return pair(s, md + escape(s.slice(start)));
+}

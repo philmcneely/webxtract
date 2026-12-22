@@ -1,3 +1,4 @@
+import {documentContent} from "./document.js";
 import { trimPage } from "./prune.js";
 import {
   attachStage1AuthorFeatures,
@@ -24,8 +25,11 @@ function round4(v) {
 }
 
 export function extractWithBundle(html, bundle, options = {}) {
+  if (options.mode !== undefined && options.mode !== "document" && options.mode !== "article") {
+    throw new TypeError("mode must be 'article' or 'document'");
+  }
   const url = options?.url ?? null;
-  const root = parseHtml(trimPage(html));
+  const root = parseHtml(trimPage(html, options.mode === "document"));
   const blocks = extractBlocks(root);
   // Estimate prose length for scripts that typically omit word separators.
   let segmenter;
@@ -76,7 +80,7 @@ export function extractWithBundle(html, bundle, options = {}) {
         (v, i) => v.tag === "p" && v.wordCount >= 20 && base[i] > 0.8,
       ).length >= 10);
 
-  if (!isArticle) {
+  if (!isArticle && options.mode !== "document") {
     const negConf = round4(1 - isArticleProb);
     const out = {
       isArticle: false,
@@ -315,8 +319,8 @@ export function extractWithBundle(html, bundle, options = {}) {
   }
   const bylineConfidence = round4(authors.length ? present : 1 - present);
   const out = {
-    isArticle: true,
-    isArticleConfidence: round4(isArticleProb),
+    isArticle,
+    isArticleConfidence: round4(isArticle ? isArticleProb : 1 - isArticleProb),
     title,
     titleConfidence: round4(titleConf),
     authors,
@@ -366,5 +370,6 @@ export function extractWithBundle(html, bundle, options = {}) {
     });
     out.trace = { blocks: traced, fieldBlocks };
   }
+  if (options.mode === "document") Object.assign(out, documentContent(root,url,out,blocks));
   return out;
 }

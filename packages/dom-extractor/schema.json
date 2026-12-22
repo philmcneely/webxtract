@@ -83,6 +83,110 @@
       ],
       "minimum": 0,
       "maximum": 1
+    },
+    "contentMarkdown": {
+      "type": "string"
+    },
+    "image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "alt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "embeds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "src"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "equations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "latex": {
+            "type": "string"
+          },
+          "display": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latex",
+          "display"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "codeBlocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "footnotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "markdown"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -102,5 +206,21 @@
     "bodyBlockIds",
     "authorPresence"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": {
+    "required": [
+      "contentMarkdown"
+    ]
+  },
+  "then": {
+    "required": [
+      "contentMarkdown",
+      "image",
+      "images",
+      "embeds",
+      "equations",
+      "codeBlocks",
+      "footnotes"
+    ]
+  }
 }

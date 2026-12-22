@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.svg">
-    <img alt="webxtract — 98KB ML extractor for raw HTML" src="docs/logo-light.svg" width="420">
+    <img alt="Webxtract ML extractor for raw HTML" src="docs/logo-light.svg" width="420">
   </picture>
 </p>
 
@@ -26,9 +26,15 @@
   </a>
 </p>
 
+## Document mode on this branch
+
+Use `await extract(html, { url, mode: 'document' })` to extract best-effort text and Markdown, including short pages that fail the article classifier. Read `contentMarkdown`, `image`, `images`, `embeds`, `equations`, `codeBlocks` and `footnotes` from the result. Use the default mode for article indexing.
+
+This JavaScript checkpoint requires a build from the branch. [See sample output, limitations and regression results](docs/document-mode.md).
+
 ## Why Webxtract?
 
-- **Tiny footprint (`98.8 KB` gzipped)**
+- 106.5 KB for Node and 108.5 KB for browsers, gzipped including weights
 - **Fast (`~4.6 ms` median)**: ~5.7× faster than Mozilla Readability + `jsdom`, with zero network calls and zero script execution.
 - **Runs anywhere**: Node.js 20+, Cloudflare Workers / Edge runtimes, browsers (see [`site/`](site/)), and Python (unreleased).
 
@@ -185,7 +191,7 @@ Or deploy `site/` directly to Vercel, Cloudflare Pages, or GitHub Pages as a sta
 ## Development
 
 ```sh
-# Build Node + browser bundles and run JS tests (including the <100 KB gzip budget check)
+# Build Node + browser bundles and run JS tests (including the 150 KB gzip budget check)
 cd packages/dom-extractor
 npm install
 npm run build

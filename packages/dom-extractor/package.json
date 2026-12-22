@@ -51,13 +51,16 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/extract.test.js",
+    "test": "node --test test/*.test.js",
     "prepack": "npm run build",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "bench:defuddle": "node scripts/defuddle.mjs"
   },
   "devDependencies": {
     "entities": "7.0.1",
     "esbuild": "0.25.12",
-    "htmlparser2": "10.1.0"
+    "htmlparser2": "10.1.0",
+    "linkedom": "0.18.13",
+    "marked": "18.4.2"
   }
 }

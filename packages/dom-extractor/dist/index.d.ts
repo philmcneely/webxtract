@@ -1,4 +1,6 @@
 export interface ExtractOptions {
+  /** Document mode returns best-effort content even on non-articles. */
+  mode?: "article" | "document";
   url?: string | null;
 }
 
@@ -18,6 +20,20 @@ export interface ExtractionResult {
   bodyText: string | null;
   bodyConfidence: number;
   bodyBlockIds: number[];
+}
+
+export interface DocumentResult extends ExtractionResult {
+  contentMarkdown: string;
+  image: string | null;
+  images: Array<{ src: string; alt: string }>;
+  embeds: Array<{ src: string }>;
+  equations: Array<{ latex: string; display: boolean }>;
+  codeBlocks: Array<{ language: string; code: string }>;
+  footnotes: Array<{ number: number; text: string; markdown: string }>;
+}
+
+export interface DocumentOptions extends ExtractOptions {
+  mode: "document";
 }
 
 export interface BatchItemResult<T = Omit<ExtractionResult, "modelVersion">> {
@@ -41,5 +57,7 @@ export class ExtractError extends Error {
 }
 
 export const modelVersion: string;
+export function extract(html: string, options: DocumentOptions): Promise<DocumentResult>;
 export function extract(html: string, options?: ExtractOptions): Promise<ExtractionResult>;
+export function extractMany(htmls: string[], options: DocumentOptions): Promise<BatchResult<Omit<DocumentResult, "modelVersion">>>;
 export function extractMany(htmls: string[], options?: ExtractOptions): Promise<BatchResult>;

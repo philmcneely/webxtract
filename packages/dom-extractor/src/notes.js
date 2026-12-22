@@ -1,0 +1,170 @@
+import { cls, text, kids, norm, find } from "./document-utils.js";
+
+// Map references to actual HTML nodes before visibility filtering. This lets
+// a visible citation pull in a hidden definition without revealing its siblings.
+export function collectNotes(all) {
+  const targets = new Map(),
+    refs = new Map(),
+    definitions = new Map(),
+    skip = new Set(),
+    continuations = new Map();
+  const numbered = new Map(),
+    inline = new Map(),
+    duplicates = new Map();
+  const connect = (ref, def) => {
+    if (!def || ref === def || ref.ancestors().includes(def)) return;
+    if (!definitions.has(def)) definitions.set(def, definitions.size + 1);
+    refs.set(ref, definitions.get(def));
+  };
+  for (const n of all) {
+    const a = n.attrs,
+      c = cls(n);
+    if (a.id || a.name) targets.set(a.id || a.name, n);
+    if (c === "footdef") {
+      const anchor = find(n, (q) => q.attrs.id);
+      if (anchor) targets.set("label-" + anchor.attrs.id, n);
+    }
+    if (n.tag === "ol" && n.parent.tag === "aside" && a.start)
+      kids(n).forEach((li, i) => targets.set("aside-" + (+a.start + i), li));
+    if (n.tag === "a") {
+      const back = a.href?.match(/#_ftnref(\d+)$/);
+      if (back) {
+        targets.set(
+          "_ftn" + back[1],
+          n.ancestors().find((v) => v.tag === "p"),
+        );
+        skip.add(n);
+      }
+      if (
+        /(?:fnref|fnanchor|ftnt_ref|footnote-ref|cite_ref)/i.test(
+          a.href?.split("#")[1] || "",
+        ) ||
+        /backref|backlink|footnote-back|footnote-to-top/.test(c) ||
+        a.role === "doc-backlink" ||
+        (a.href?.startsWith("#") && /^[↩↵]/.test(text(n)))
+      )
+        skip.add(n);
+    }
+    if (
+      /(?:^|\s)(inline-footnote|footnote-container|ltx_role_footnote)(?:\s|$)/.test(
+        c,
+      )
+    ) {
+      const inner = find(n, (v) =>
+        /^(footnoteContent|footnote|ltx_note_content)$/.test(cls(v)),
+      );
+      if (inner) {
+        for (const v of kids(inner))
+          if (/ltx_note_mark|ltx_tag_note/.test(cls(v))) skip.add(v);
+        const key = norm(
+          inner.children.map((v) => (skip.has(v) ? "" : text(v))).join(""),
+        );
+        if (key && !duplicates.has(key)) duplicates.set(key, inner);
+        if (key) inline.set(n, duplicates.get(key));
+      }
+    }
+    if (n.tag !== "p") continue;
+    const first = n.children.find((v) => typeof v !== "string" || v.trim());
+    if (!first?.tag) continue;
+    const marker = first.tag === "b" ? kids(first)[0] : first;
+    if (!marker || !["strong", "sup"].includes(marker.tag)) continue;
+    const num = norm(text(marker));
+    if (!/^\d{1,4}$/.test(num)) continue;
+    numbered.set(num, { n, marker });
+  }
+  // A run of named anchors in one paragraph represents several separate notes.
+  for (const n of all) {
+    if (n.tag !== "p" || !/^footnotes?$/i.test(n.attrs.id)) continue;
+    let part;
+    for (const ch of n.children) {
+      if (ch.tag === "a" && ch.attrs.name) {
+        part = Object.assign(Object.create(Object.getPrototypeOf(n)), n, {
+          children: [],
+        });
+        targets.set(ch.attrs.name, part);
+        skip.add(n);
+      } else if (part) part.children.push(ch);
+    }
+  }
+  for (const n of all) {
+    if (skip.has(n)) continue;
+    const a = n.attrs,
+      p = n.parent;
+    if (inline.has(n)) {
+      connect(n, inline.get(n));
+      continue;
+    }
+    if (n.tag === "sup" && !kids(n).length) {
+      const item = numbered.get(norm(text(n)));
+      if (item && item.n.nodeId > n.nodeId && item.marker !== n) {
+        connect(n, item.n);
+        skip.add(item.marker);
+        continue;
+      }
+    }
+    const id =
+      n.tag === "sup" && /\bcaption\b/.test(cls(n))
+        ? "footnote-" + norm(text(n))
+        : cls(n) === "footref"
+          ? "label-" + a.for
+          : a["data-definition"] ||
+            (/aside-link/.test(cls(n))
+              ? "aside-" + norm(text(n))
+              : a.href?.startsWith("#")
+                ? a.href.slice(1)
+                : null);
+    if (!id || !targets.has(id)) continue;
+    if (/^ref\d+$/.test(id) && targets.get(id)?.attrs.href?.startsWith("#")) {
+      skip.add(n);
+      continue;
+    }
+    if (
+      !a["data-definition"] &&
+      !/^(?:easy-footnote-bottom|label-|aside-|_?f(?:n|ootnote|tn)|note[-_:]?\d|cite_note|endnote|r(?:ef)?[-_]?\d)/i.test(
+        id,
+      ) &&
+      p.tag !== "sup" &&
+      !/footnote|noteref/i.test(cls(n) + " " + a.role) &&
+      !kids(n).some((v) => v.tag === "sup")
+    )
+      continue;
+    let def = targets.get(id);
+    if (!def || def === n || skip.has(n)) continue;
+    if (def.tag === "sup" && /footnote-definition/.test(cls(def.parent)))
+      def = def.parent;
+    if (def.tag === "a" || (def.tag === "span" && !text(def).trim())) {
+      const outer = def
+        .ancestors()
+        .find(
+          (q) => /^(?:li|p|aside|dd)$/.test(q.tag) || cls(q) === "reference",
+        );
+      if (outer) {
+        skip.add(def);
+        def = outer;
+      }
+    }
+    connect(n, def);
+  }
+  // Continue numbered notes across lists and adjacent paragraphs after a
+  // separator, but leave ordinary paragraphs following isolated notes alone.
+  for (const { n } of numbered.values()) {
+    if (!definitions.has(n) || cls(n) === "footnote") continue;
+    const siblings = kids(n.parent),
+      i = siblings.indexOf(n);
+    const parts = [];
+    const afterRule = siblings.slice(0, i).some((v) => v.tag === "hr");
+    for (const v of siblings.slice(i + 1)) {
+      if (v.tag === "p" && !norm(text(v))) continue;
+      if (
+        definitions.has(v) ||
+        !["ul", "ol", "p"].includes(v.tag) ||
+        (v.tag === "p" && !afterRule)
+      )
+        break;
+      parts.push(v);
+      skip.add(v);
+    }
+    continuations.set(n, parts);
+  }
+  return { refs, definitions, skip, continuations };
+}
