@@ -400,7 +400,7 @@ function renderArticle({ title, authors, publishedAt, bodyText }) {
   }));
 
   // Show the same four fields, using the public API's property names.
-  const raw = JSON.stringify({ title, authors, publishedAt, bodyText }, null, 2);
+  const raw = JSON.stringify(arguments[0], null, 2);
   json.innerHTML = esc(raw).replace(/^  (&quot;\w+&quot;):/gm, "  <span>$1</span>:");
   result.scrollTop = 0;
   result.hidden = toggle.hidden = false;
@@ -440,10 +440,10 @@ async function runDemo(example, warmUp = false) {
     if (signal.aborted) return;
     statusText.textContent = "Extracting…";
     // Preserve the demo's steady-state timing on first load.
-    if (warmUp) await extract(html, { url });
+    if (warmUp) await extract(html, { url, mode: "document" });
     if (signal.aborted) return;
     const start = performance.now();
-    const article = await extract(html, { url });
+    const article = await extract(html, { url, mode: "document" });
     const ms = performance.now() - start;
     if (signal.aborted) return;
     if (!article.isArticle && !article.bodyText) {

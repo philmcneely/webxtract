@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https: data:; base-uri 'none'; form-action 'none'">
+<title>Webxtract / Defuddle comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#19273b;font:14px/1.45 system-ui;padding:20px 3vw}
+header,form,nav,h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:21px;letter-spacing:-.7px;margin:0}header{justify-content:space-between}small,#status{color:#53647a;font-size:13px}
+form{margin:15px 0}button,input,select{border:1px solid #ccd3de;background:white;color:inherit;padding:9px 13px;border-radius:7px;font:inherit}
+input[type=url]{flex:1;min-width:200px}button,select{cursor:pointer}button:hover{border-color:#3962a6}
+form button,button[aria-pressed=true]{background:#203956;color:white;border-color:#203956}
+nav{gap:5px;margin:12px 0}nav button{padding:6px 11px}label{margin-left:auto;display:flex;gap:5px;align-items:center}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+section,table{background:white;border:1px solid #dfe3eb;border-radius:10px;overflow:hidden}
+h2{margin:0;font-size:15px;padding:11px 16px;border-bottom:1px solid #e4e9ef}
+h2:before{content:"";width:10px;height:10px;border-radius:3px;background:#178572}
+section:nth-child(even) h2:before{background:#7860bb}h2 small{margin-left:auto;font-weight:400}
+pre,.preview{margin:0;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace;padding:16px;height:max(280px,calc(100dvh - 250px));tab-size:2}
+.preview{white-space:normal;padding:20px 24px}.four pre,.four .preview{height:max(180px,calc(50dvh - 160px))}
+table{grid-column:1/-1;width:100%;table-layout:fixed;border-spacing:0}
+td,th{text-align:left;vertical-align:top;padding:10px 13px;border-bottom:1px solid #e6e9ef;overflow-wrap:anywhere}
+th:first-child{width:19%}thead{background:#203956;color:white}td{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;max-width:0}
+.diff{background:#fff4de}summary{cursor:pointer}details{max-height:350px;overflow:auto}
+@media(max-width:700px){body{padding:12px}main{gap:5px}h2,pre,td,th{padding:7px;font-size:12px}label{margin-left:0}h2 small{margin:0}}
+</style>
+<header><h1>Webxtract / Defuddle</h1><small>Local document build · Defuddle 0.19.13</small></header>
+<form><input required type="url" aria-label="Public URL" placeholder="https://…" id="url"><button>Compare</button>
+<select id="examples" aria-label="Saved examples"><option value="">Saved examples</option></select></form>
+<div id="status" role="status">Loading extractors…</div>
+<nav><span id="mode"><button>Preview</button> <button>Source</button></span><button>Both</button><button>HTML</button><button>Markdown</button><button>Metadata</button><button>Full JSON</button><label><input type="checkbox" id="sync" checked>Sync scrolling</label></nav>
+<main></main>
+<script src="./compare-marked.js"></script>
+<script src="./compare-defuddle.js"></script>
+<script type="module">
+import {init,extract} from './webxtract.browser.mjs';
+import samples from './samples/articles.mjs';
+const $=s=>document.querySelector(s), main=$('main'), input=$('#url'), status=$('#status'), examples=$('#examples');
+const names=['Webxtract','Defuddle'], tabs=[...document.querySelectorAll('nav > button')];
+const json=v=>JSON.stringify(v,null,2);
+let view='Both', results, current, info='';
+function add(parent,tag,text){
+ const el=document.createElement(tag); if(text!==undefined)el.textContent=text;parent.append(el);return el;
+}
+let preview=true,base;
+const modes=[...document.querySelectorAll('#mode button')];
+modes.forEach((b,i)=>b.onclick=()=>{preview=i===0;render()});
+const allowed=new Set('article section header footer main div span p h1 h2 h3 h4 h5 h6 ul ol li blockquote pre code samp kbd a img figure figcaption b strong em i del s u mark br hr table caption thead tbody tfoot tr td th sub sup small details summary dl dt dd time abbr q cite ins picture'.split(' '));
+function reader(section,html){
+ const box=add(section,'div'); box.className='preview';box.tabIndex=0;
+ const root=box.attachShadow({mode:'open'});
+ add(root,'style',`
+ :host{font:16px/1.65 system-ui;color:#243047}
+ h1,h2,h3,h4,h5,h6{line-height:1.24;letter-spacing:-.025em;margin:1.3em 0 .5em}
+ p{margin:0 0 1em} :first-child{margin-top:0} a{color:#126795;text-underline-offset:3px}
+ img{display:block;max-width:100%;height:auto;margin:12px auto}
+ figure,blockquote{margin:1em 0}figcaption{font-size:.87em;color:#56667a}
+ blockquote{padding-left:1em;border-left:3px solid #90adbf;color:#46576b}
+ code,pre{background:#f0f4f8;border-radius:5px;font: .88em/1.6 ui-monospace,monospace;padding:.15em .3em}
+ pre{padding:14px;overflow:auto}pre code{padding:0;font:inherit}
+ table{border-collapse:collapse;font-size:.85em;display:block;overflow:auto}
+ th,td{border:1px solid #cfdae5;padding:7px;text-align:left;min-width:5em}th{background:#edf3f9}
+ `);
+ const template=document.createElement('template');template.innerHTML=html;
+ function copy(src,parent){
+  for(const n of src.childNodes){
+   if(n.nodeType===3){parent.append(n.data);continue}
+   const tag=n.localName;
+   if(n.nodeType!==1||n.namespaceURI!=='http://www.w3.org/1999/xhtml'||['script','style','template','iframe','object','noscript'].includes(tag))continue;
+   if(!allowed.has(tag)){copy(n,parent);continue}
+   const el=add(parent,tag);
+   if(tag==='img'){el.alt=n.getAttribute('alt')||'';el.loading='lazy';el.referrerPolicy='no-referrer'}
+   if(tag==='a'||tag==='img'){
+    const attr=tag==='a'?'href':'src',raw=n.getAttribute(attr);
+    if(raw)try{
+     const u=new URL(raw,base);
+     if(tag==='a'&&['https:','http:'].includes(u.protocol)){el.href=u.href;el.target='_blank';el.rel='noopener noreferrer'}
+     if(tag==='img'&&(u.protocol==='https:'||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(raw)))el.src=u.href;
+    }catch{}
+   }
+   for(const key of ['colspan','rowspan','start'])if(/^\d{1,4}$/.test(n.getAttribute(key)))el.setAttribute(key,n.getAttribute(key));
+   copy(n,el);
+  }
+ }
+ copy(template.content,root);return box;
+}
+function metadata(){
+ const table=add(main,'table'), head=add(add(table,'thead'),'tr');
+ for(const name of ['Field',...names])add(head,'th',name);
+ const body=add(table,'tbody');
+ const keys=new Set(['title','author','published','site','domain','description','language','image','favicon','wordCount','extractorType','schemaOrgData','metaTags','parseTime',...results.flatMap(r=>Object.keys(r))]);
+ let count=0;
+ for(const k of keys){
+  if(['content','contentMarkdown','bodyText'].includes(k))continue;
+  const row=add(body,'tr');add(row,'th',k);
+  const vals=results.map(r=>r[k]);
+  if(json(vals[0])!==json(vals[1])){row.className='diff';count++}
+  for(const v of vals){
+   const cell=add(row,'td'), text=v===undefined?'Missing':typeof v==='string'?(v||'""'):json(v);
+   if(text.length>320){const d=add(cell,'details');add(d,'summary',Array.isArray(v)?v.length+' items':'Expand');add(d,'div',text)}
+   else cell.textContent=text;
+  }
+ }
+ status.textContent=info+' · '+count+' differing rows in amber, including extra fields and timing';
+}
+function render(){
+ $('#mode').hidden=['Metadata','Full JSON'].includes(view);
+ modes.forEach((b,i)=>b.setAttribute('aria-pressed',String(preview===(i===0))));
+ main.replaceChildren(); main.className=view==='Both'?'four':'';
+ tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===view)));
+ if(!results)return;
+ status.textContent=info;
+ if(view==='Metadata')return metadata();
+ for(const format of view==='Both'?['HTML','Markdown']:[view]){
+  const values=results.map(r=>format==='Full JSON'?json(r):r[format==='HTML'?'content':'contentMarkdown']);
+  const pair=values.map((v,i)=>{
+   const section=add(main,'section'), header=add(section,'h2',names[i]+' · '+format);
+   add(header,'small',v==null?'Missing':v.length.toLocaleString()+' chars'+(v===values[1-i]?' · exact match':''));
+   if(preview&&format!=='Full JSON'&&v)return reader(section,format==='Markdown'?window.marked.parse(v):v);
+   const pre=add(section,'pre',v??results[i].error??'Field missing');pre.tabIndex=0;return pre;
+  });
+  for(const [i,a] of pair.entries())a.onscroll=()=>{
+   if(!$('#sync').checked||a.dataset.lock)return;
+   const b=pair[1-i], ratio=a.scrollTop/Math.max(1,a.scrollHeight-a.clientHeight);
+   b.dataset.lock='1';b.scrollTop=ratio*(b.scrollHeight-b.clientHeight);
+   requestAnimationFrame(()=>delete b.dataset.lock);
+  };
+ }
+}
+async function run(saved=false){
+ current?.abort();const ctl=current=new AbortController();
+ results=null;render();status.textContent='Loading page…';
+ try{
+  let url=input.value.trim(), html;
+  if(saved)html=samples[url];
+  else{
+   const response=await fetch('/api/fetch?url='+encodeURIComponent(url),{signal:ctl.signal});
+   const page=await response.json();if(!response.ok||!page.html)throw Error(page.error||'No HTML returned');
+   html=page.html;url=page.url||url;
+  }
+  await init('./tiny.bin');if(ctl.signal.aborted)return;
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const outcome=await Promise.allSettled([extract(html,{url,mode:'document'}),Promise.resolve().then(()=>new window.Defuddle(doc,{url,separateMarkdown:true,useAsync:false}).parse())]);
+  if(ctl.signal.aborted)return;
+  base=url;results=outcome.map(o=>o.status==='fulfilled'?o.value:{error:String(o.reason)});
+  info=(saved?'Saved example':'Live URL')+' · '+new URL(url).hostname+' · '+results.map((r,i)=>names[i]+' '+(r.error?'failed':(r.wordCount??'—')+' words')).join(' / ');
+  render();
+ }catch(e){if(!ctl.signal.aborted)status.textContent=e.message+' · Try another public URL or a saved example.'}
+}
+tabs.forEach(b=>b.onclick=()=>{view=b.textContent;render()});
+$('form').onsubmit=e=>{e.preventDefault();examples.selectedIndex=0;run()};
+for(const url of Object.keys(samples))examples.add(new Option(new URL(url).hostname,url));
+examples.onchange=()=>{if(examples.value){input.value=examples.value;run(true)}};
+const target=new URLSearchParams(location.search).get('url');
+if(target){input.value=target;render();status.textContent='Press Compare to fetch this URL.'}
+else{examples.selectedIndex=1;examples.onchange()}
+</script></html>
