@@ -1,3 +1,4 @@
+import { creditLine, authorPortraits } from "./document-byline.js";
 import { chartData, comparisonTables } from "./document-data.js";
 import { staticDiagram } from "./document-diagram.js";
 import {
@@ -23,6 +24,7 @@ import {
   pair,
   join,
   cleaned,
+  codePreview,
   escape,
   urlOf,
   fenced,
@@ -40,6 +42,10 @@ function selectRoot(all, root) {
   if (post) return post;
   const feed = all.filter((n) => /\bfeedCommentBody-/.test(cls(n)));
   if (feed.length) {
+    const primary = feed.find((n) =>
+      n.ancestors().some((v) => /\bfeedPermalinkUnit-/.test(cls(v))),
+    );
+    if (primary) return primary;
     const title = norm(text(all.find((n) => n.tag === "title"))).toLowerCase();
     return (
       feed.find((n) => {
@@ -136,6 +142,7 @@ function ignored(n) {
     !a.style?.includes("display:none")
   )
     return false;
+  if (a.role === "status" && a["aria-hidden"] === "true") return true;
   if (/^(tooltip|navigation|banner|contentinfo|dialog)$/.test(a.role))
     return true;
   if (
@@ -184,6 +191,49 @@ function ignored(n) {
   );
 }
 
+// A page can contain several notes with independent image grids. Never use
+// another note's grid as evidence that the target has an attachment.
+function attachments(main, base, lead) {
+  for (const owner of [main, main.parent]) {
+    if (!owner?.parent) continue;
+    if (
+      owner !== main &&
+      kids(owner).filter((v) => /\bfeedCommentBody-/.test(cls(v))).length > 1
+    )
+      break;
+    const siblings = kids(owner.parent);
+    const grid = siblings[siblings.indexOf(owner) + 1];
+    if (
+      !grid ||
+      !/\bimageGrid-/.test(cls(grid)) ||
+      grid.attrs["aria-hidden"] === "true" ||
+      ignored(grid) ||
+      control(grid)
+    )
+      continue;
+    const attached = new Map();
+    for (const n of grid.iterElements()) {
+      if (n.tag !== "img" || decorative(n)) continue;
+      let ancestor = n;
+      while (
+        ancestor !== grid &&
+        ancestor &&
+        !ignored(ancestor) &&
+        !control(ancestor) &&
+        ancestor.attrs["aria-hidden"] !== "true"
+      )
+        ancestor = ancestor.parent;
+      if (ancestor !== grid) continue;
+      const image = picture(n, base);
+      if (image && !attached.has(image.src)) attached.set(image.src, image);
+    }
+    const list = [...attached.values()];
+    if (list.length === 1 && lead && !list[0].alt) list[0].src = lead;
+    return list;
+  }
+  return [];
+}
+
 function picture(n, base) {
   const a = n.attrs,
     alt = norm(a.alt || "");
@@ -207,6 +257,9 @@ function picture(n, base) {
       .sort((x, y) => parseFloat(y[1]) - parseFloat(x[1]));
     for (const row of links) candidates.push(row[0]);
   }
+  // Validate each candidate before committing to it. A preview pixel
+  // or a tiny low-quality source must not suppress a usable fallback.
+  const placeholder = /\/max\/\d{1,2}\/.*\?q=\d+|\/cleardot\.gif/;
   let src;
   for (const raw of [
     a["data-src"],
@@ -216,16 +269,22 @@ function picture(n, base) {
     a.src,
     a["data-image-loader"],
   ]) {
-    if (raw?.trim() && (src = urlOf(raw, base))) break;
+    if (!raw?.trim()) continue;
+    const candidate = urlOf(raw, base);
+    if (candidate && !placeholder.test(candidate)) {
+      src = candidate;
+      break;
+    }
   }
-  if (/\bmedia-gallery__item-thumbnail\b/.test(cls(n.parent)))
-    src = urlOf(n.parent.attrs.href, base) || src;
+  if (/\bmedia-gallery__item-thumbnail\b/.test(cls(n.parent))) {
+    const full = urlOf(n.parent.attrs.href, base);
+    if (full && !placeholder.test(full)) src = full;
+  }
   if (
     !src ||
     (/\bavatar\b/i.test(alt) && +a.width <= 64 && +a.height <= 64) ||
     (!alt && +a.width === 1 && +a.height === 1) ||
-    /avatar|emoji|tracking-pixel/i.test(cls(n)) ||
-    /\/max\/\d{1,2}\/.*\?q=\d+|\/cleardot\.gif/.test(src)
+    /avatar|emoji|tracking-pixel/i.test(cls(n))
   )
     return;
   return { src, alt };
@@ -330,6 +389,8 @@ function articleRange(main, all, root, model, blocks, notes) {
       for (const delta of [-1, 1]) {
         for (let j = i + delta; j >= 0 && j < siblings.length; j += delta) {
           const adjacent = siblings[j];
+          // A line break is layout, not the end of an illustration sequence.
+          if (adjacent.tag === "br") continue;
           if (
             !/^(?:img|picture|figure|pre|math|mjx-container|iframe)$/.test(
               adjacent.tag,
@@ -432,6 +493,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     equations = [],
     footnotes = [];
   const firstHeading = find(main, (n) => n.tag === "h1");
+  const byline = creditLine(firstHeading, model, fields.published);
   const title = norm(text(all.find((n) => n.tag === "title"))).toLowerCase();
   const heading = norm(text(firstHeading))
     .toLowerCase()
@@ -470,6 +532,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
   let lastImage = "",
     lastFigure;
   const seenFigures = new Set();
+  const portraits = authorPortraits(all, model.authors);
   const used = new Set();
   const listNumbers = new Map();
   // Retain an authored bibliography when it includes an introductory
@@ -779,7 +842,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       return pair();
     if (t === "a" && a.href?.startsWith("#") && /^[↩↵]/.test(text(n)))
       return pair();
-    if (n === firstHeading && !keepHeading) return pair();
+    if ((n === firstHeading && !keepHeading) || n === byline) return pair();
     if (
       t === "div" &&
       n.parent === firstHeading?.parent &&
@@ -957,6 +1020,12 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     }
     if (t === "img") {
       if (decorative(n)) return pair();
+      if (
+        a.alt === "" &&
+        portraits.has(a.src) &&
+        !n.ancestors().some((v) => v.tag === "figure" || v.tag === "picture")
+      )
+        return pair();
       let image = picture(n, base);
       if (
         image &&
@@ -1225,7 +1294,9 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       const lead =
         /^\s/.test(md) &&
         pos > 0 &&
-        /[\p{L}\p{N}]$/u.test(text(n.parent.children[pos - 1]))
+        (prev?.attrs?.role === "doc-noteref" ||
+          notes.refs.has(prev) ||
+          /[\p{L}\p{N}]$/u.test(text(prev)))
           ? " "
           : "";
       // Give isolated math symbols a boundary next to operators and
@@ -1547,16 +1618,15 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     .replace(/(?:\n\s*(?:---|#{1,6} [^\n]+))+\s*$/, "")
     .replace(/(\!\[[^\n]*?\]\([^\s]+?\))\n{3,} +\n+(?=!\[)/g, "$1 ");
   let { plain, md } = cleaned(content);
-  const image = fields.image || images[0]?.src || null;
-  if (
-    image &&
-    !images.length &&
-    /feedCommentBody-/.test(cls(main)) &&
-    all.some((n) => /imageGrid-/.test(cls(n)))
-  ) {
-    images.push({ src: image, alt: "" });
-    md += block("![](" + image + ")").trimEnd();
+  if (/\bfeedCommentBody-/.test(cls(main))) {
+    const known = new Set(images.map((img) => img.src));
+    for (const file of attachments(main, base, fields.image)) {
+      if (known.has(file.src)) continue;
+      images.push(file);
+      md += block("![" + escape(file.alt) + "](" + file.src + ")").trimEnd();
+    }
   }
+  const image = fields.image || images[0]?.src || null;
   // Preserve the model's prose selection for long articles. Short pages,
   // structured content and threads rely on the document renderer. A large
   // length discrepancy suggests a missed section or competing region.
@@ -1594,15 +1664,19 @@ export function documentContent(root, url, model, blocks, meta, schema) {
           : "document",
     bodyText,
     content: documentHtml(
-      footnotes.length
-        ? cleaned(pair("", markdownBody)).md
-        : md || escape(model.bodyText || ""),
+      thread?.linked
+        ? cleaned(pair("", thread.linked)).md
+        : footnotes.length
+          ? cleaned(pair("", markdownBody)).md
+          : md || escape(model.bodyText || ""),
       footnotes,
       embeds,
       base,
       records,
     ),
-    contentMarkdown: md || escape(model.bodyText || ""),
+    contentMarkdown:
+      (codeBlocks.length ? codePreview(md, codeBlocks) : md) ||
+      escape(model.bodyText || ""),
     image,
     images,
     embeds,

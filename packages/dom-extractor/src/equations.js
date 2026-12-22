@@ -77,7 +77,14 @@ function tex(n, d = 0) {
       ? tex(String.fromCodePoint(code), d + 1)
       : "";
   }
-  if (tag === "mtext") return "\\text{" + text(n) + "}";
+  if (tag === "mtext") {
+    // MathML collapses ordinary XML indentation but preserves nonbreaking
+    // spaces. Keep them distinct until generated TeX has been compacted.
+    const literal = text(n)
+      .replace(/[ \t\r\n]+/g, " ")
+      .replace(/^ | $/g, "");
+    return literal ? "\\text{" + literal + "}" : "";
+  }
   if (tag === "annotation" || tag === "annotation-xml" || tag === "mspace")
     return "";
   // MathJax CHTML stores numerator/denominator in layout wrappers and
@@ -198,6 +205,7 @@ export function equation(n) {
     a["data-tex"] ||
     a["data-latex"] ||
     (/hurmet-tex/.test(c) && a["data-entry"]);
+  let converted = false;
   let display =
     a.display === "block" ||
     a.display === "true" ||
@@ -230,10 +238,11 @@ export function equation(n) {
       );
       display ||=
         m?.attrs.display === "block" && !c.includes("mwe-math-element");
-      source =
-        m?.attrs.alttext ||
-        text(annotation) ||
-        tex(m || find(n, (q) => q.tag === "mjx-math"));
+      source = m?.attrs.alttext?.trim() || text(annotation).trim();
+      if (!source) {
+        source = tex(m || find(n, (q) => q.tag === "mjx-math"));
+        converted = true;
+      }
     }
   }
   if (
@@ -244,13 +253,14 @@ export function equation(n) {
     display = true;
   if (!source) return null;
   if (c.includes("hurmet-tex")) source = source.replace(/\s*\n\s*/g, " ");
-  if (t === "mjx-container" && !find(n, (v) => v.tag === "annotation"))
+  if (t === "mjx-container" && converted)
     source = source
-      .replace(/\s+/g, " ")
+      .replace(/[ \t\r\n]+/g, " ")
       .replace(/ (})/g, "$1")
       .replace(/\\left\( /g, "\\left(")
       .replace(/ \\right\)/g, "\\right)")
       .replace(/(\\[a-zA-Z]+) ([_^])/g, "$1$2");
+  if (converted) source = source.replaceAll("\u00a0", " ");
   const latex = source.trim().replace(/^\{\\displaystyle\s+([\s\S]*)\}$/, "$1");
   return latex ? { latex, display } : null;
 }

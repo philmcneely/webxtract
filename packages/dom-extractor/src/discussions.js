@@ -15,6 +15,20 @@ const has = (n, c) => n.classes().includes(c);
 const by = (n, c) => find(n, (v) => has(v, c));
 const get = (n, c) => norm(text(by(n, c)));
 const who = (n) => norm(text(n));
+
+// Only compact exact X profile links. Skip
+// posts containing code so link-like examples remain literal.
+function readableHandles(markdown) {
+  if (!markdown.includes("[@") || markdown.includes("\x60")) return markdown;
+  return markdown.replace(
+    /(?<![!\\])\[@((?:[a-z0-9]|\\_){1,15})\]\(https?:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})\/?\)/gi,
+    (link, handle, user) =>
+      handle.replaceAll("\\_", "_").toLowerCase() === user.toLowerCase()
+        ? "@" + handle
+        : link,
+  );
+}
+
 function entry(
   author,
   date,
@@ -332,7 +346,8 @@ export function discussionContent(all, base, render) {
       all.some((n) => n.attrs["data-testid"] === "tweetText"))
   ) {
     const seen = new Set(),
-      posts = [];
+      posts = [],
+      linked = [];
     const skipQuotes = new Set(["article"]);
     const year = all.find(
       (n) =>
@@ -397,19 +412,34 @@ export function discussionContent(all, base, render) {
         (n) => n.tag === "img" && /\/media\//.test(n.attrs.src),
       );
       const content = join([render(body), ...media.map((n) => render(n))]);
-      const post = posts.length
-        ? entry(
-            name + (handle && !name.includes("@") ? " @" + handle : ""),
-            when,
-            content,
-            "",
-            href,
-          )
-        : content;
-      if (tweet.ancestors().some((n) => n.tag === "article") && posts.length)
-        posts[posts.length - 1] = join([posts.at(-1), post]);
-      else posts.push(post);
+      const author =
+        handle && !name.includes("@")
+          ? [name, "@" + handle].filter(Boolean).join(" ")
+          : name;
+      const ancestors = tweet.ancestors();
+      const parent = ancestors.findIndex((n) => n.tag === "article");
+      const quoted = parent >= 0;
+      const card =
+        quoted &&
+        ancestors.slice(0, parent).some((n) => n.attrs.role === "link");
+      // Keep full navigation targets in HTML. A clickable quote card
+      // already represents the cited post. Render its date as plain text.
+      const compact = readableHandles(content.md);
+      const append = (list, value, target) => {
+        const post = list.length
+          ? entry(author, when, value, "", target)
+          : value;
+        if (quoted && list.length)
+          list[list.length - 1] = join([list.at(-1), post]);
+        else list.push(post);
+      };
+      append(linked, content, href);
+      append(posts, pair(content.plain, compact), card ? "" : href);
     }
-    if (posts.length) return discussion(posts[0], posts.slice(1));
+    if (posts.length) {
+      const result = discussion(posts[0], posts.slice(1));
+      result.linked = discussion(linked[0], linked.slice(1)).md;
+      return result;
+    }
   }
 }

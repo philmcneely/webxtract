@@ -131,6 +131,38 @@ export function delimiter(s, min = 1) {
   return "`".repeat(min);
 }
 
+// Display indentation at four-column tab stops in the Markdown projection.
+// Leave literal source available to HTML and codeBlocks consumers. Be
+// conservative around multiline strings and tab-sensitive languages.
+export function codePreview(md, blocks) {
+  if (!md.includes("\t")) return md;
+  let cursor = 0;
+  const parts = [];
+  for (const { code, language } of blocks) {
+    if (
+      !/^(?:js|javascript|ts|typescript|json|css|java|c|cpp|csharp|go)$/i.test(
+        language,
+      ) ||
+      !/^ *\t/m.test(code) ||
+      /\x60|\\\r?\n|"""|[@R]"/.test(code)
+    )
+      continue;
+    const fence = delimiter(code, 3);
+    const prefix = fence + language + "\n";
+    const at = md.indexOf(prefix + code + "\n" + fence, cursor);
+    if (at < 0 || (at && md[at - 1] !== "\n")) continue;
+    const start = at + prefix.length;
+    const display = code.replace(/^[ \t]+/gm, (indent) => {
+      let col = 0;
+      for (const c of indent) col += c === "\t" ? 4 - (col % 4) : 1;
+      return " ".repeat(col);
+    });
+    parts.push(md.slice(cursor, start), display);
+    cursor = start + code.length;
+  }
+  return parts.length ? parts.join("") + md.slice(cursor) : md;
+}
+
 // Collapse inter-block whitespace without editing blank lines inside source.
 function normalizeMarkdown(markdown) {
   let math = false,
@@ -145,7 +177,17 @@ function normalizeMarkdown(markdown) {
         fence = 0;
       continue;
     }
-    if (marker) fence = marker[1].length;
+    if (marker) {
+      // A flush-left fence already terminates a list, unlike an indented
+      // continuation. Keep the example next to the instruction above it.
+      if (
+        blank &&
+        marker[0] === marker[1] &&
+        /^(?:\d+\.|[-+*]) /.test(lines.at(-2))
+      )
+        lines.pop();
+      fence = marker[1].length;
+    }
     if (line === "$$") {
       // Keep consecutive display environments distinct in the Markdown
       // projection, including table rows rendered as standalone equations.
