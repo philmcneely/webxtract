@@ -2,7 +2,7 @@
 
 Extract article titles, authors, publication dates and body text from raw HTML. Request Markdown or cleaned HTML to include structured media. Rich extraction is experimental. The parser and model run locally with zero runtime dependencies. Python support is unreleased.
 
-[Try the playground](https://webxtract.taekim.dev) · [Benchmarks](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md) · [Source](https://github.com/taehnkim/webxtract)
+[Try the playground](https://webxtract.taekim.dev) · [Benchmarks](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Source](https://github.com/taehnkim/webxtract)
 
 ## Install
 
@@ -107,7 +107,7 @@ for (const row of rows) {
 
 ## Performance
 
-On 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 5.49 ms for plain text, 6.38 ms for Markdown and 6.89 ms for all three formats. Requesting Markdown alone reduced total JSON size by 53% compared with all three formats. These measurements exclude downloading the HTML. Timing varies with input and hardware.
+On a replay of 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 4.02 ms for Text and 7.38 ms for Markdown. Each measurement includes parsing and excludes downloading the page. Timing varies with input and hardware.
 
 All formats share one bundle per runtime. At gzip level 9, the Node bundle is 92.4 KB and the browser bundle is 94.1 KB.
 

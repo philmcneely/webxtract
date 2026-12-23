@@ -6,14 +6,14 @@ import sampleHtml from "./samples/articles.mjs?v=d103e1d5";
 const $ = (id) => document.getElementById(id);
 
 const rows = [
-  {"name": "Webxtract · all", "tip": "All three formats together, including images and code blocks.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
-  {"name": "Webxtract · text", "tip": "Extracts plain text, title, authors, and publication date.", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95.0, "body": 90.85, "p50": 4.23, "p90": 10.99, "p95": 14.67},
-  {"name": "Firecrawl HTML(Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 2.97, "p90": 7.64, "p95": 10.38},
-  {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.77, "p90": 28.43, "p95": 38.05},
-  {"name": "Defuddle", "featured": false, "all": 50.67, "title": 87.32, "author": 65.45, "date": 85.0, "body": 91.41, "p50": 120.07, "p90": 334.65, "p95": 424.52},
-  {"name": "Trafilatura", "featured": false, "all": 48.32, "title": 78.59, "author": 71.43, "date": 93.09, "body": 91.97, "p50": 18.48, "p90": 44.88, "p95": 64.26},
-  {"name": "Readability + jsdom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 71.82, "p90": 171.09, "p95": 229.41},
-  {"name": "Readability + linkedom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 11.73, "p90": 33.23, "p95": 52.06},
+  {"name": "Webxtract · Markdown", "tip": "formats: ['markdown'] returns Markdown, metadata and structured media.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.38, "p90": 21.18, "p95": 29.76},
+  {"name": "Webxtract · Text", "tip": "The default returns plain text and article metadata.", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95, "body": 90.85, "p50": 4.02, "p90": 10.8, "p95": 14.78},
+  {"name": "Firecrawl HTML (Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 3.92, "p90": 9.73, "p95": 12.29},
+  {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.29, "p90": 31.24, "p95": 41.3},
+  {"name": "Defuddle", "featured": false, "all": 50.67, "title": 87.32, "author": 65.45, "date": 85, "body": 91.41, "p50": 96.11, "p90": 259.63, "p95": 378.65},
+  {"name": "Trafilatura", "featured": false, "all": 48.32, "title": 78.59, "author": 71.43, "date": 93.09, "body": 91.97, "p50": 21.81, "p90": 69.31, "p95": 101.51},
+  {"name": "Readability + jsdom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 71.29, "p90": 204.7, "p95": 264.33},
+  {"name": "Readability + linkedom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 13.91, "p90": 42.09, "p95": 63.47},
 ];
 const accuracy = ["all", "title", "author", "date", "body"].map(key => ({
   key, label: key === "all" ? "All four" : key[0].toUpperCase() + key.slice(1),
