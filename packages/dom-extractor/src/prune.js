@@ -2,7 +2,7 @@ import { restoreSections } from "./stream.js";
 
 // Skip only complete auxiliary sections. Preserve every JSON-LD script
 // outside those sections. Give malformed input back to the ordinary parser.
-export function trimPage(s) {
+export function trimPage(s, preserve = false) {
   let pairs;
   const re =
     /<(?:!--|(\/?)(script|style|svg|nav|footer|noscript|form|aside)\b(?:[^>"'<]|"[^"]*"|'[^']*')*>)/gi;
@@ -31,7 +31,7 @@ export function trimPage(s) {
         }
       }
       re.lastIndex = j + end.length;
-      if (!tag && (!t || !/ld\+json/i.test(m[0]))) {
+      if (!tag && (!t || !/ld\+json/i.test(m[0]) && !(preserve && /math\/tex/i.test(m[0])))) {
         out += s.slice(pos, m.index);
         pos = re.lastIndex;
       }
@@ -51,6 +51,7 @@ export function trimPage(s) {
         if (
           /<(?:article|main)\b/i.test(section) ||
           (t === "form" && section.length > 12000) ||
+          (preserve && (t==="noscript" || t==="aside" && (!/^<aside\b[^>]*\b(?:widget|post-aside|footer-text-wrap)\b/i.test(section)||/foot(?:note|def)/i.test(section)) || t==="svg"&&/(?:<(?:text|desc)\b|<svg\b[^>]*\baria-label=[^>]*\brole=["'](?:img|graphics-symbol)["']|<svg\b[^>]*\brole=["'](?:img|graphics-symbol)["'][^>]*\baria-label=)/i.test(section) || t==="footer"&&/foot(?:note|def)/i.test(section))) ||
           (t === "footer" && /author|byline|ld\+json/i.test(section))
         )
           out += section;

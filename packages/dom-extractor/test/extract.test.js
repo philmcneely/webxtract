@@ -5,15 +5,13 @@ import { gzipSync } from "node:zlib";
 import { extract, extractMany, ExtractError } from "../dist/index.js";
 import { chooseBlocks } from "../src/selection.js";
 
-test("combined gzip size is under 99 decimal kB", () => {
-  const bytes = ["../dist/index.js", "../dist/tiny.bin"].reduce(
-    (sum, file) =>
-      sum +
-      gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 })
-        .length,
-    0,
-  );
-  assert.ok(bytes < 99000, `Expected <99000 B gzipped, got ${bytes}`);
+import { reference } from "../research/v10/reference.mjs";
+
+test("each standalone runtime stays under 100 decimal KB gzipped", () => {
+  for (const file of ["../dist/index.js", "../dist/browser.js"]) {
+    const bytes = gzipSync(readFileSync(new URL(file, import.meta.url)), { level: 9 }).length;
+    assert.ok(bytes < 100000, file + " weighs " + bytes + " bytes gzipped");
+  }
 });
 
 test("rejects invalid or oversized inputs", async () => {
@@ -102,10 +100,8 @@ test("data and code tables stay together even with long paragraphs", async () =>
     <tr><td>42</td><td>${body}</td></tr></table>
     <table><tr><td>1</td><td><pre>${code}</pre></td></tr></table>
     </article></body>`;
-  const { init, extract: browserExtract } = await import("../../../site/webxtract.browser.mjs");
-  const weights = readFileSync(new URL("../dist/tiny.bin", import.meta.url));
-  await init("data:application/octet-stream;base64," + weights.toString("base64"));
-  const { trace } = await browserExtract(html, { trace: true });
+  const { features } = await reference("features.js");
+  const trace = features(html, false);
   assert.deepEqual(trace.blocks.map(b => b.tag), ["h1", ...Array(10).fill("p"), "table", "table"]);
 });
 
@@ -242,10 +238,7 @@ test("both entry points use this package's release and checkpoint", async () => 
   const versionId = name + "-" + version;
   assert.equal(node.modelVersion, versionId);
   assert.equal(browser.modelVersion, versionId);
-  const weights = read("../weights/tiny.bin");
-  assert.deepEqual(weights, read("../dist/tiny.bin"));
-  assert.deepEqual(weights, read("../../../site/tiny.bin"));
-  await browser.init("data:application/octet-stream;base64," + weights.toString("base64"));
+  assert.deepEqual(read("../dist/browser.js"), read("../../../site/webxtract.browser.mjs"));
   const input = "<article><h1>" + title + "</h1>" + body + "</article>";
   assert.deepEqual(await node.extract(input), await browser.extract(input));
   assert.equal((await node.extractMany([input])).modelVersion, versionId);

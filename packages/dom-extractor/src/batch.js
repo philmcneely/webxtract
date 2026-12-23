@@ -4,13 +4,13 @@ import { extract } from "./index.js";
 if (workerData?.webxtractPool && parentPort) {
   parentPort.on("message", async ({ i, html, url }) => {
     try {
-      parentPort.postMessage({ i, result: await extract(html, { url }) });
+      parentPort.postMessage({ i, result: await extract(html, { url, mode: workerData.mode }) });
     } catch (e) {
       parentPort.postMessage({ i, error: e.message });
     }
   });
 }
-export async function extractMany(pages, { workers = 4 } = {}) {
+export async function extractMany(pages, { workers = 4, mode = "text" } = {}) {
   if (
     !Array.isArray(pages) ||
     !Number.isInteger(workers) ||
@@ -28,7 +28,7 @@ export async function extractMany(pages, { workers = 4 } = {}) {
         () =>
           new Promise((done, fail) => {
             const w = new Worker(new URL(import.meta.url), {
-              workerData: { webxtractPool: true },
+              workerData: { webxtractPool: true, mode },
               execArgv: [],
             });
             pool.push(w);

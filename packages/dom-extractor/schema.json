@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Webxtract article",
+  "title": "Webxtract extraction",
   "type": "object",
   "properties": {
     "modelVersion": {
@@ -83,6 +83,217 @@
       ],
       "minimum": 0,
       "maximum": 1
+    },
+    "image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "alt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "embeds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "src"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "equations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "latex": {
+            "type": "string"
+          },
+          "display": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latex",
+          "display"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "codeBlocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "footnotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "markdown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "author": {
+      "type": "string"
+    },
+    "published": {
+      "type": "string"
+    },
+    "site": {
+      "type": "string"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "language": {
+      "type": "string"
+    },
+    "favicon": {
+      "type": "string"
+    },
+    "wordCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parseTime": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "extractorType": {
+      "enum": [
+        "discussion",
+        "email",
+        "article",
+        "document"
+      ]
+    },
+    "schemaOrgData": {
+      "type": "array"
+    },
+    "metaTags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "property",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "markdown": {
+      "type": "string"
+    },
+    "html": {
+      "type": "string"
+    },
+    "charts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "axes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "axes",
+          "series",
+          "points"
+        ]
+      }
     }
   },
   "required": [
@@ -102,5 +313,139 @@
     "bodyBlockIds",
     "authorPresence"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "image"
+        ]
+      },
+      {
+        "required": [
+          "images"
+        ]
+      },
+      {
+        "required": [
+          "embeds"
+        ]
+      },
+      {
+        "required": [
+          "equations"
+        ]
+      },
+      {
+        "required": [
+          "codeBlocks"
+        ]
+      },
+      {
+        "required": [
+          "footnotes"
+        ]
+      },
+      {
+        "required": [
+          "author"
+        ]
+      },
+      {
+        "required": [
+          "published"
+        ]
+      },
+      {
+        "required": [
+          "site"
+        ]
+      },
+      {
+        "required": [
+          "domain"
+        ]
+      },
+      {
+        "required": [
+          "description"
+        ]
+      },
+      {
+        "required": [
+          "language"
+        ]
+      },
+      {
+        "required": [
+          "favicon"
+        ]
+      },
+      {
+        "required": [
+          "wordCount"
+        ]
+      },
+      {
+        "required": [
+          "parseTime"
+        ]
+      },
+      {
+        "required": [
+          "extractorType"
+        ]
+      },
+      {
+        "required": [
+          "schemaOrgData"
+        ]
+      },
+      {
+        "required": [
+          "metaTags"
+        ]
+      },
+      {
+        "required": [
+          "markdown"
+        ]
+      },
+      {
+        "required": [
+          "html"
+        ]
+      },
+      {
+        "required": [
+          "charts"
+        ]
+      }
+    ]
+  },
+  "then": {
+    "required": [
+      "image",
+      "images",
+      "embeds",
+      "equations",
+      "codeBlocks",
+      "footnotes",
+      "author",
+      "published",
+      "site",
+      "domain",
+      "description",
+      "language",
+      "favicon",
+      "wordCount",
+      "parseTime",
+      "extractorType",
+      "schemaOrgData",
+      "metaTags",
+      "markdown",
+      "html",
+      "charts"
+    ]
+  }
 }

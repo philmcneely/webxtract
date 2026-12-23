@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Webxtract | A 99KB machine learning library for extracting articles from HTML</title>
-  <meta name="description" content="A 99KB machine learning library for extracting articles from HTML. Extracts title, authors, publication date, and article body from HTML in ~4.7 ms using a streaming tokenizer and quantized tree models." />
+  <title>Webxtract | Extract article text and Markdown from HTML in 94 KB gzipped</title>
+  <meta name="description" content="Extract article text and Markdown from HTML in 94 KB gzipped. Extracts title, authors, publication date, and article body from HTML in 4.23 ms median in text mode using a streaming tokenizer and quantized tree models." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -41,7 +41,7 @@
 
     <!-- Hero -->
     <section class="hero">
-      <h1>A 99KB machine learning library for extracting articles from HTML.</h1>
+      <h1>Extract article text and Markdown from HTML in 94 KB gzipped.</h1>
       <div class="hero-links" style="flex-wrap: wrap; row-gap: 0.35rem">
         <a class="project-link" href="https://www.npmjs.com/package/webxtract" target="_blank" rel="noreferrer">
           <svg aria-hidden="true" width="14" height="14" fill="currentColor"><use href="#icon-npm" /></svg>
@@ -54,9 +54,9 @@
         <em>Have a difficult HTML dataset you want to share? Reach out to me on x <a href="https://x.com/taehkimmm" target="_blank" rel="noreferrer">@taehkimmm</a>.</em>
       </div>
       <p class="subtitle">
-        I trained a small model that extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in ~4.7&nbsp;ms using a <a class="dotted-link" href="#how-it-works">streaming tokenizer and quantized tree models</a>.
+        I trained a small model that extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in 4.23&nbsp;ms median in text mode using a <a class="dotted-link" href="#how-it-works">streaming tokenizer and quantized tree models</a>.
       </p>
-      <p class="subtitle">Use it for your ETL tasks and apps as small utilities!</p>
+      <p class="subtitle">Choose text for article indexing or try experimental rich mode for Markdown, cleaned HTML and structured media.</p>
       <p class="subtitle subtitle-secondary">
         Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
       </p>
@@ -116,12 +116,20 @@
             <span class="wx-time" title="Local extraction time, excluding download">Loading example…</span>
           </span>
           <a class="wx-original" target="_blank" rel="noopener noreferrer" hidden>Original URL <span aria-hidden="true">↗</span></a>
-          <button type="button" class="wx-toggle" aria-controls="demo-json" aria-expanded="false" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 3H7a2 2 0 0 0-2 2v4a3 3 0 0 1-3 3 3 3 0 0 1 3 3v4a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v4a3 3 0 0 0 3 3 3 3 0 0 0-3 3v4a2 2 0 0 1-2 2h-1"/>
-            </svg>
-            <span>View JSON</span>
-          </button>
+          <label>Mode
+            <select id="demo-mode">
+              <option value="text">Text</option>
+              <option value="rich">Rich (experimental)</option>
+            </select>
+          </label>
+          <label>View
+            <select id="demo-view">
+              <option value="fields">Fields</option>
+              <option value="markdown" disabled>Markdown</option>
+              <option value="html" disabled>HTML</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
         </div>
         <div class="wx-result" role="region" aria-label="Extraction result" tabindex="0" aria-busy="true">
           <dl>
@@ -147,11 +155,13 @@
       </div>
       <pre class="api-code" id="api-code-js"><code><span class="sk">import</span> { extract } <span class="sk">from</span> <span class="ss">'webxtract'</span>
 
-<span class="sk">const</span> { title, authors, publishedAt, bodyText } = <span class="sk">await</span> <span class="sf">extract</span>(html, {
-  url: <span class="ss">'https://example.org/blog/batched-writes'</span>
-})
-<span class="sc">// { title: "Why we batched our writes", authors: ["Tae Kim"],</span>
-<span class="sc">//   publishedAt: "2026-05-04", bodyText: "Our crawler used to..." }</span></code></pre>
+<span class="sk">const</span> article = <span class="sk">await</span> <span class="sf">extract</span>(html, { url })
+<span class="sc">// Default text mode</span>
+console.log(article.title, article.authors, article.publishedAt, article.bodyText)
+
+<span class="sc">// Experimental rich mode</span>
+<span class="sk">const</span> page = <span class="sk">await</span> <span class="sf">extract</span>(html, { url, mode: <span class="ss">'rich'</span> })
+console.log(page.markdown, page.html, page.images)</code></pre>
       <pre class="api-code" id="api-code-py" hidden><code><span class="sk">from</span> webxtract <span class="sk">import</span> extract
 
 article = <span class="sf">extract</span>(html, url=<span class="ss">"https://example.org/blog/batched-writes"</span>)
@@ -159,22 +169,20 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 <span class="sc"># "Why we batched our writes" ["Tae Kim"] "2026-05-04"</span></code></pre>
     </div>
 
-    <!-- Benchmarks (Accuracy, Speed, Size — unified 6-extractor benchmark) -->
+    <!-- Benchmarks (Accuracy, Speed, Size — 710-page holdout) -->
     <section class="benchmarks" id="benchmarks">
       <!-- 1. ACCURACY -->
       <figure class="gpu-chart" id="chart-accuracy">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Accuracy on 62 unseen websites</h2>
+            <h2>Accuracy on 710 held-out pages</h2>
             <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
-            <button class="chart-pill breakdown-btn" id="toggle-breakdown" aria-expanded="false">eng vs non-eng breakdown</button>
           </div>
           <span class="chart-hint">higher is better</span>
         </div>
         <div class="chart-grid" id="acc-grid"></div>
-        <div class="breakdown-grid" id="acc-breakdown" hidden></div>
         <figcaption class="chart-note" id="acc-note">
-          62 human-audited unseen websites across 13 topics (0 host overlap). Title and body require ≥90% word overlap (F1 ≥ 0.90), authors require an exact name set, and dates require an exact calendar day. Clairic-Flash (9B) and Clairic (27B) ran on pre-stripped 8 KB inputs ($6.98 and $5.11 per 1k pages) and hit a 256-token output cap on full article bodies; webxtract ran locally on raw HTML ($0).
+          270 publisher groups, scored against RSS and Atom feeds. Title and body use token F1 ≥ 0.90. Authors and calendar dates require exact normalized matches. All four must pass on the same page (596 fully labeled pages). Feeds can omit captions or truncate articles. <a href="https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md">Method and limitations</a>
         </figcaption>
       </figure>
 
@@ -182,14 +190,14 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-speed">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Speed on 62 unseen websites</h2>
+            <h2>Speed on 710 held-out pages</h2>
             <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
           </div>
           <span class="chart-hint">log scale · lower is better</span>
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Timed on the same 62 unseen articles on Apple Silicon (warmed up, excluding HTML download; log10 axis). JEV (jev-latest) and Cloudflare Clairic-Flash (9B) / Clairic (27B) include compact HTML prep plus cloud API round trips.
+          Warmed, offline extraction from raw HTML on the same 710 pages. Includes parsing and excludes download. Each parser ran in a separate process. Timing varies with hardware and workload.
         </figcaption>
       </figure>
 
@@ -197,14 +205,14 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
       <figure class="gpu-chart" id="chart-size">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Installed runtime footprint</h2>
+            <h2>Browser bundle size</h2>
             <div class="chart-pills" id="size-pills" role="tablist" aria-label="Size metric"></div>
           </div>
           <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          webxtract ships as a single self-contained bundle (209 KB raw / 96.0 KB gzipped / 87.3 KB brotli, including 33.9 KB quantized tree weights in <code>tiny.bin</code>) with zero runtime dependencies. JEV and Clairic (9B / 27B) run in the cloud and have no local weights.
+          Minified JavaScript with gzip level 9, excluding the browser DOM. Both modes share one 93,775-byte browser bundle. The Node bundle is 92,187 bytes. Python and native libraries are excluded.
         </figcaption>
       </figure>
     </section>
@@ -215,7 +223,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <h2>How it works</h2>
       </div>
       <p class="how-intro">
-        I trained Webxtract on 1,384 real HTML pages across 599 domains, including 777 engineering articles with reviewed annotations.
+        Webxtract v0.0.4 uses the v10.4 checkpoint. It scores candidates locally with quantized decision trees.
       </p>
       <ol class="how-steps">
         <li>Webxtract splits raw HTML into small blocks of text, like headings, paragraphs, and links.</li>
@@ -224,7 +232,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <li>The selected blocks are stitched together into a structured article and returned to your code.</li>
       </ol>
       <p class="how-intro">
-        Because the models learn patterns in how websites organize content, they can generalize to layouts they’ve never seen before, without requiring site-specific extraction rules.
+        Because the models learn patterns in how websites organize content, they can generalize to layouts they’ve never seen before, with additional cleanup for links, lists, tables and embedded media.
       </p>
       <pre class="arch-diagram" aria-label="Architecture diagram">  <span class="arch-io">INPUT</span>   raw HTML string  <span class="arch-note">(&lt;html&gt;...&lt;/html&gt;)</span>
 <span class="arch-line">                           |</span>
@@ -240,7 +248,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 <span class="arch-line">                           |</span>
 <span class="arch-line">                           v</span>
 <span class="arch-line">  +-------------------------------------------------+</span>
-<span class="arch-line">  |</span>  <span class="arch-num">3.</span> Score candidates with 7 tiny tree models    <span class="arch-line">|</span>   <span class="arch-note">29.5 KB weights</span>
+<span class="arch-line">  |</span>  <span class="arch-num">3.</span> Score candidates with 8 tiny tree models    <span class="arch-line">|</span>   <span class="arch-note">29.5 KB weights</span>
 <span class="arch-line">  +-------------------------------------------------+</span>
 <span class="arch-line">                           |</span>
 <span class="arch-line">                           v</span>

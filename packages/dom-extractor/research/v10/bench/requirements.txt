@@ -1,0 +1,4 @@
+trafilatura==2.0.0
+newspaper4k==0.9.6.1
+nltk==3.10.4
+jieba==0.42.1

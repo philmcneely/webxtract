@@ -1,3 +1,5 @@
+import { documentByline } from "./document-byline.js";
+import {documentContent} from "./document.js";
 import { trimPage } from "./prune.js";
 import {
   attachStage1AuthorFeatures,
@@ -24,8 +26,13 @@ function round4(v) {
 }
 
 export function extractWithBundle(html, bundle, options = {}) {
+  if (options.mode !== undefined && options.mode !== "rich" && options.mode !== "text") {
+    throw new TypeError("mode must be 'text' or 'rich'");
+  }
+  const schema = options.mode === "rich" ? [] : null;
+  const start = schema ? performance.now() : 0;
   const url = options?.url ?? null;
-  const root = parseHtml(trimPage(html));
+  const root = parseHtml(trimPage(html, options.mode === "rich"));
   const blocks = extractBlocks(root);
   // Estimate prose length for scripts that typically omit word separators.
   let segmenter;
@@ -37,7 +44,7 @@ export function extractWithBundle(html, bundle, options = {}) {
     for (const part of segmenter.segment(b.text.slice(0, 8192))) if (part.isWordLike) count++;
     b.wordCount = Math.max(count, b.wordCount);
   }
-  const meta = extractMetadata(root);
+  const meta = extractMetadata(root, schema);
   const pctx = buildPageContext(root, blocks, meta, url);
 
   const bi = extractBodyFeatures(root, blocks, meta, url, pctx);
@@ -76,7 +83,7 @@ export function extractWithBundle(html, bundle, options = {}) {
         (v, i) => v.tag === "p" && v.wordCount >= 20 && base[i] > 0.8,
       ).length >= 10);
 
-  if (!isArticle) {
+  if (!isArticle && options.mode !== "rich") {
     const negConf = round4(1 - isArticleProb);
     const out = {
       isArticle: false,
@@ -258,6 +265,16 @@ export function extractWithBundle(html, bundle, options = {}) {
     }
   }
 
+  // An index page can have a last-modified stamp but no publication date.
+  // An explicit byline date or a publishing signal still takes precedence.
+  if (schema && publishedAt && !predDateBlockIndices.length &&
+      meta.metaDates.some(d => d.isModifiedOnly && d.rawValue.startsWith(publishedAt)) &&
+      !meta.metaDates.some(d => !d.isModifiedOnly) &&
+      !meta.jsonldArticles.some(a => a.datePublished) &&
+      meta.ogType !== "article") {
+    publishedAt = publishedAtRaw = null;
+    dateConf = dateProbs[di.candidates.length] ?? 0;
+  }
   // Older static articles sometimes put creation and modification on a single line.
   if (!publishedAt) {
     const m = blocks
@@ -303,10 +320,12 @@ export function extractWithBundle(html, bundle, options = {}) {
   // An absence prediction raises the bar for weak names. A strong
   // explicit credit can still win when page-level evidence is sparse.
   const threshold = present < 0.2 ? 0.7 : authorThresh;
+  const credit = schema && documentByline(root, article, ai.candidates, authorProbs, present, threshold);
   const authorBlockIdxSet = new Set();
   for (let i = 0; i < ai.candidates.length; i++) {
-    if (authorProbs[i] >= threshold) {
-      authors.push(ai.candidates[i].name);
+    const name = credit ? credit(i) : authorProbs[i] >= threshold && ai.candidates[i].name;
+    if (name) {
+      authors.push(name);
       authorConfidences.push(round4(authorProbs[i]));
       for (const biIdx of ai.candidates[i].blockIndices || []) {
         authorBlockIdxSet.add(biIdx);
@@ -315,8 +334,8 @@ export function extractWithBundle(html, bundle, options = {}) {
   }
   const bylineConfidence = round4(authors.length ? present : 1 - present);
   const out = {
-    isArticle: true,
-    isArticleConfidence: round4(isArticleProb),
+    isArticle,
+    isArticleConfidence: round4(isArticle ? isArticleProb : 1 - isArticleProb),
     title,
     titleConfidence: round4(titleConf),
     authors,
@@ -365,6 +384,10 @@ export function extractWithBundle(html, bundle, options = {}) {
       };
     });
     out.trace = { blocks: traced, fieldBlocks };
+  }
+  if (schema) {
+    Object.assign(out, documentContent(root, url, out, blocks, meta, schema));
+    out.parseTime = Math.round(performance.now() - start);
   }
   return out;
 }

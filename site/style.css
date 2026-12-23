@@ -1154,3 +1154,14 @@ button, input, textarea {
     display: none;
   }
 }
+
+#demo .wx-bar select {
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+#demo .wx-result [hidden] { display: none; }
+#demo .wx-bar label { white-space: nowrap; }

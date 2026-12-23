@@ -1,0 +1,88 @@
+name: Release webxtract
+on:
+  push:
+    branches: [main]
+    paths: [packages/dom-extractor/package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release-webxtract
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release webxtract v'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: build
+        working-directory: packages/dom-extractor
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          test -f "../../docs/$tag.md"
+          npm install
+          npm run build
+          npm test
+          node --test research/v10/runtime.test.mjs
+          npm pack
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: packages/dom-extractor/webxtract-*.tgz
+          if-no-files-found: error
+  github:
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - name: Create GitHub release at the tested commit
+        env:
+          TAG: ${{ needs.package.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          else
+            gh release create "$TAG" webxtract-*.tgz --target "$GITHUB_SHA" --title "Webxtract $TAG" --notes-file "docs/$TAG.md"
+          fi
+  npm:
+    needs: [package, github]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - name: Publish the tested archive to npm
+        env:
+          TAG: ${{ needs.package.outputs.tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version="${TAG#v}"
+          archive="webxtract-$version.tgz"
+          if ! npm view "webxtract@$version" version >/dev/null 2>&1; then
+            npm publish "$archive" --access public --provenance
+          fi
+          test "$(npm view "webxtract@$version" dist.integrity)" = "sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"

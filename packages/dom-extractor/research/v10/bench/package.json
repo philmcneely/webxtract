@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "@extractus/article-extractor": "9.0.1",
+    "@firecrawl/html-extractor": "0.1.2",
+    "@mozilla/readability": "0.6.0",
+    "defuddle": "0.19.13",
+    "jsdom": "26.1.0",
+    "linkedom": "0.18.13",
+    "marked": "18.4.2"
+  }
+}

@@ -2,13 +2,13 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.svg">
-    <img alt="webxtract — 98KB ML extractor for raw HTML" src="docs/logo-light.svg" width="420">
+    <img alt="Webxtract ML extractor for raw HTML" src="docs/logo-light.svg" width="420">
   </picture>
 </p>
 
 <p align="center">
-  <strong>Extract title, authors, publication date, and clean article body from raw HTML in ~4.6 ms.</strong><br/>
-  Zero runtime dependencies · No jsdom · No LLM · Runs in Node, Edge workers, and browsers.
+  <strong>Extract title, authors, publication date, and body text and Markdown from raw HTML.</strong><br/>
+  JavaScript · Zero runtime dependencies · Node and browser bundles under 100 KB gzipped.
 </p>
 
 <p align="center">
@@ -26,98 +26,92 @@
   </a>
 </p>
 
-## Why Webxtract?
-
-- **Tiny footprint (`98.8 KB` gzipped)**
-- **Fast (`~4.6 ms` median)**: ~5.7× faster than Mozilla Readability + `jsdom`, with zero network calls and zero script execution.
-- **Runs anywhere**: Node.js 20+, Cloudflare Workers / Edge runtimes, browsers (see [`site/`](site/)), and Python (unreleased).
-
----
-
-## Quick Start
-
-### JavaScript / TypeScript
+## Install
 
 ```sh
 npm install webxtract
 ```
 
-**Input (`examples/article.html`)**
+Use ES modules with Node.js 20+ or a browser bundler that supports the browser export condition, top-level await and DecompressionStream.
 
-```html
-<nav><a href="/">Home</a> <a href="/jobs">Careers</a></nav>
-<article>
-  <h1>Why we batched our writes</h1>
-  <p class="byline">By <a rel="author" href="/authors/tae">Tae Kim</a></p>
-  <time datetime="2026-05-04">May 4, 2026</time>
-  <p>Our crawler used to write one row per request. Most of its time went into waiting for the database to reply.</p>
-  <p>We grouped the rows into batches of 100. The same worker could now save a hundred articles in a single round trip.</p>
-</article>
-<footer><a href="/share">Post on LinkedIn</a></footer>
-```
-
-**Code**
+## Extract text
 
 ```js
-import { readFile } from 'node:fs/promises'
 import { extract } from 'webxtract'
 
-const html = await readFile('examples/article.html', 'utf8')
-const article = await extract(html, {
-  url: 'https://example.org/blog/batched-writes', // optional context; never fetched
-})
+const url = 'https://go.dev/blog/maps'
+const response = await fetch(url)
+if (!response.ok) throw new Error(response.statusText)
+const html = await response.text()
 
-console.log({
-  title: article.title,
-  authors: article.authors,
-  publishedAt: article.publishedAt,
-  bodyText: article.bodyText,
-})
+const article = await extract(html, { url })
+console.log(article.title, article.authors, article.publishedAt)
+console.log(article.bodyText)
 ```
 
-**Output**
+Supply the HTML string yourself. The optional URL resolves relative links and provides metadata hints. Webxtract makes no network requests and does not run page scripts. Input must be nonempty HTML up to 10 MiB.
 
-```json
-{
-  "title": "Why we batched our writes",
-  "authors": ["Tae Kim"],
-  "publishedAt": "2026-05-04",
-  "bodyText": "Our crawler used to write one row per request. Most of its time went into waiting for the database to reply.\n\nWe grouped the rows into batches of 100. The same worker could now save a hundred articles in a single round trip."
-}
+The default `mode: 'text'` keeps the article filter and return shape from 0.0.3. Check `isArticle` before indexing. Missing authors return `[]`. Missing title, date and body return `null`. Dates use `YYYY-MM-DD` when the full day is available. Results include field confidences, `bodyBlockIds`, `publishedAtRaw` and `modelVersion`. Model predictions may differ between releases.
+
+## Extract Markdown and HTML
+
+```js
+const page = await extract(html, { url, mode: 'rich' })
+
+console.log(page.markdown, page.html, page.bodyText)
+console.log(page.images, page.embeds, page.codeBlocks, page.footnotes)
 ```
 
-<details>
-<summary>Full return shape &amp; batch extraction (<code>extractMany</code>)</summary>
+Rich mode is experimental. It attempts extraction even when `isArticle` is false, including short pages, discussions and documentation. It selects and renders a content region, so its `bodyText` can differ from text mode. It can miss endnotes or include unrelated replies. Treat extracted HTML, links and Markdown as untrusted input and sanitize before rendering.
+
+| Field | Rich output |
+| --- | --- |
+| `markdown`, `html` | Markdown and a cleaned HTML fragment |
+| `image`, `images`, `embeds` | Lead image URL, images with alt text and embedded media links |
+| `codeBlocks`, `equations`, `footnotes`, `charts` | Structured content when present |
+| `site`, `domain`, `language`, `description`, `favicon` | Page metadata |
+| `schemaOrgData`, `metaTags` | Source metadata |
+| `wordCount`, `parseTime`, `extractorType` | Word count, elapsed milliseconds and detected content type |
+
+TypeScript selects `RichResult` for a literal `mode: 'rich'` and `ExtractionResult` by default. Use `as const` for a shared options object. The optional `webxtract/schema.json` describes individual results.
+
+## Batch extraction
 
 ```js
 import { extractMany } from 'webxtract'
 
-const { results } = await extractMany([html1, html2], { url: null })
-// Each item is { status: 'ok', result } or { status: 'error', error: { code, message } }
+const batch = await extractMany([html, '<main>Another page</main>'], { mode: 'rich' })
+for (const item of batch.results) {
+  if (item.status === 'ok') console.log(item.result.markdown)
+  else console.error(item.error.code, item.error.message)
+}
 ```
 
-Every `extract()` result includes:
+The main batch API preserves order and returns `modelVersion` once per batch. For CPU parallelism in Node, use the separate worker pool with per-page URLs.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `isArticle` | `boolean` | Whether the HTML is an article page (vs. homepage/index) |
-| `title` | `string \| null` | Cleaned article headline |
-| `authors` | `string[]` | Deduplicated list of credited authors (`[]` when uncredited) |
-| `publishedAt` | `string \| null` | Publication calendar date (`YYYY-MM-DD`) |
-| `bodyText` | `string \| null` | Clean article prose with navigation and boilerplate stripped |
-| `*Confidence` | `number` | Uncalibrated `[0, 1]` model scores (`titleConfidence`, `bylineConfidence`, `publishedAtConfidence`, `bodyConfidence`, `authorPresence`) |
+```js
+import { extractMany as parallel } from 'webxtract/batch'
 
-</details>
+const rows = await parallel([{ html, url }], { workers: 4, mode: 'text' })
+for (const row of rows) {
+  if ('result' in row) console.log(row.result.bodyText)
+  else console.error(row.error)
+}
+```
 
----
+## Performance
 
-### Python
+On 710 held-out pages from 270 publisher groups, the v10.4 checkpoint had median extraction times of 4.23 ms in text mode and 7.19 ms in rich mode. Downloads were excluded. Results depend on input and hardware. Each entry includes both modes. With gzip level 9, Node is 92,187 bytes and the browser is 93,775 bytes. These figures are per runtime, not the entire npm archive.
+
+[Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md) · [Rich mode details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
+
+## Python (separate v9 runtime)
 
 ```sh
 pip install webxtract
 ```
 
-**Code (`examples/extract.py`)**
+Example from `examples/extract.py`
 
 ```python
 from pathlib import Path
@@ -134,7 +128,7 @@ print({
 })
 ```
 
-**Output**
+Sample output
 
 ```python
 {
@@ -145,60 +139,13 @@ print({
 }
 ```
 
-> Ships with the same `33.9 KB` quantized Tiny v9 weights (`tiny.bin`) bundled inside the wheel. Use `extract_many(htmls, workers=4)` for batch extraction. Missing bylines return `[]`; missing dates return `None`.
-
----
-
-## Benchmarks
-
-Evaluated blind on **500 held-out domains** (346 from WCXB + 154 from AndyTheFactory, one snapshot per unseen site, zero domain overlap):
-
-| Extractor | Title | Author | Date | Body | **All Four** |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| **Webxtract (Tiny v8 · 98 KB gz)** | **89.8%** | **76.2%** | **81.2%** | **88.6%** | **51.8%** |
-| Trafilatura | 71.0% | 64.2% | 74.6% | 84.4% | 29.2% |
-| Mozilla Readability | 71.2% | 62.0% | 63.4% | 83.8% | 28.4% |
-| Newspaper4k | 78.2% | 52.4% | 70.2% | 79.8% | 24.6% |
-| Extractus | 64.8% | 39.0% | 61.4% | 80.0% | 13.8% |
-
----
-
-Run locally:
-
-```sh
-python3 -m http.server 4173 --directory site
-# open http://localhost:4173
-```
-
-Or deploy `site/` directly to Vercel, Cloudflare Pages, or GitHub Pages as a static directory.
-
----
-
-## How It Works
-
-1. **Streaming HTML parse**: Tokenizes raw HTML into atomic text blocks and structural metadata (`JSON-LD`, OpenGraph, `<meta>`, `<time>`, landmarks) without constructing a browser DOM.
-2. **Quantized tree inference**: Evaluates seven tiny gradient-boosted forests packed into a single `29.5 KB` binary (`tiny.bin`) — page classifier, title ranker, publication date selector, window-aware body classifier, two-pass author ranker, and page-level author presence gate.
-3. **Structured output**: Reconstructs clean body prose and normalized metadata in ~4.6 ms with zero external runtime dependencies.
+> Ships with `33.9 KB` quantized Tiny v9 weights (`tiny.bin`) bundled inside the wheel. Use `extract_many(htmls, workers=4)` for batch extraction. Missing bylines return `[]`. Missing dates return `None`.
 
 ---
 
 ## Development
 
-```sh
-# Build Node + browser bundles and run JS tests (including the <100 KB gzip budget check)
-cd packages/dom-extractor
-npm install
-npm run build
-npm test
-
-# Run the JS example
-cd ../..
-node examples/extract.mjs
-
-# Run Python unit tests
-uv sync --extra test
-uv run pytest tests/extraction
-```
+From `packages/dom-extractor`, run `npm install`, `npm run build`, then `npm test`. Public checkouts use the compiled Node and browser models. [Model development](packages/dom-extractor/research/v10/README.md) describes rebuilding the inference bundles. From the repository root, run `node site/dev-server.mjs` and open http://localhost:4173 for the playground. Run Python tests with `uv run --extra test pytest tests/extraction`.
 
 ## License
 

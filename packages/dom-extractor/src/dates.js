@@ -154,43 +154,46 @@ function contextFlags(text, start, end, defaultPublished = false) {
 
 export function extractDateMentionsFromText(text) {
   if (!text) return [];
+  // Reject impossible date syntaxes before entering the Unicode grammars.
+  const slash = text.includes("/"), dot = text.includes("."), dash = text.includes("-");
+  const spelled = /\s/.test(text) && /199\d|20[0-3]\d/.test(text);
   const cands = [];
   const push = (prio, m, iso, kind, ambig = false, defPub = false) => {
     if (iso) cands.push([prio, m.index, m.index + m[0].length, iso, m[0], kind, ambig, defPub]);
   };
 
-  for (const m of text.matchAll(ISO_DATETIME_RE)) {
+  if (dash) for (const m of text.matchAll(ISO_DATETIME_RE)) {
     push(1, m, validateYmd(+m.groups.y, +m.groups.m, +m.groups.d), "iso_datetime");
   }
-  for (const m of text.matchAll(ISO_DATE_RE)) {
+  if (dash || slash) for (const m of text.matchAll(ISO_DATE_RE)) {
     push(2, m, validateYmd(+m.groups.y, +m.groups.m, +m.groups.d), "iso_date");
   }
-  for (const m of text.matchAll(FRENCH_LE_DMY_RE)) {
+  if (/le/i.test(text)) for (const m of text.matchAll(FRENCH_LE_DMY_RE)) {
     const y = expandYear(m.groups.y);
     if (y !== null) push(2, m, validateYmd(y, +m.groups.m, +m.groups.d), "french_le_dmy", false, true);
   }
-  for (const m of text.matchAll(MONTH_FIRST_RE)) {
+  if (spelled) for (const m of text.matchAll(MONTH_FIRST_RE)) {
     const mon = MONTH_MAP[m.groups.mon.toLowerCase()];
     if (mon) push(3, m, validateYmd(+m.groups.y, mon, +m.groups.d), "month_first");
   }
-  for (const m of text.matchAll(DAY_FIRST_RE)) {
+  if (spelled) for (const m of text.matchAll(DAY_FIRST_RE)) {
     const mon = MONTH_MAP[m.groups.mon.toLowerCase()];
     if (mon) push(3, m, validateYmd(+m.groups.y, mon, +m.groups.d), "day_first");
   }
-  for (const m of text.matchAll(YEAR_FIRST_TEXT_RE)) {
+  if (spelled) for (const m of text.matchAll(YEAR_FIRST_TEXT_RE)) {
     const mon = MONTH_MAP[m.groups.mon.toLowerCase()];
     if (mon) push(4, m, validateYmd(+m.groups.y, mon, +m.groups.d), "year_first_text");
   }
-  for (const m of text.matchAll(CJK_YMD_RE)) {
+  if (text.includes("年")) for (const m of text.matchAll(CJK_YMD_RE)) {
     push(4, m, validateYmd(+m.groups.y, +m.groups.m, +m.groups.d), "cjk_ymd");
   }
-  for (const m of text.matchAll(DOT_YMD_RE)) {
+  if (dot) for (const m of text.matchAll(DOT_YMD_RE)) {
     push(5, m, validateYmd(+m.groups.y, +m.groups.m, +m.groups.d), "dot_ymd");
   }
-  for (const m of text.matchAll(DOT_DMY_RE)) {
+  if (dot) for (const m of text.matchAll(DOT_DMY_RE)) {
     push(5, m, validateYmd(+m.groups.y, +m.groups.m, +m.groups.d), "dot_dmy");
   }
-  for (const m of text.matchAll(NUMERIC_SLASH_RE)) {
+  if (slash) for (const m of text.matchAll(NUMERIC_SLASH_RE)) {
     const y = expandYear(m.groups.y);
     if (y === null) continue;
     const a = +m.groups.a;
@@ -241,6 +244,8 @@ export function parseDateString(value, { allowEpoch = true } = {}) {
     const ep = parseEpochValue(s);
     if (ep) return ep;
   }
+  // Every supported grammar requires a four-digit year or separated digits.
+  if (!/\d{4}|\d[/. -]\d/.test(s)) return null;
   const mentions = extractDateMentionsFromText(s);
   return mentions.length > 0 ? mentions[0] : null;
 }

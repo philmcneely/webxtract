@@ -34,3 +34,4 @@ __pycache__/
 .DS_Store
 .env
 .env.*
+/packages/dom-extractor/dist/browser.js

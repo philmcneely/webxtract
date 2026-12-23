@@ -344,7 +344,7 @@ function extractAuthors(raw, idIndex, depth = 0) {
   return name ? [{ name, entityType, url }] : [];
 }
 
-export function extractJsonLd(root) {
+export function extractJsonLd(root, schema) {
   const parsedBlocks = [];
   const idIndex = new Map();
   const body = root.find("body");
@@ -359,6 +359,13 @@ export function extractJsonLd(root) {
     if (data == null) continue;
     const inH = isInHead(script, bodyId);
     parsedBlocks.push([inH, data]);
+    if (schema) {
+      for (const item of Array.isArray(data) ? data : [data]) {
+        if (Array.isArray(item?.["@graph"])) {
+          for (const entry of item["@graph"]) schema.push(entry);
+        } else if (item && typeof item === "object") schema.push(item);
+      }
+    }
     indexIds(data, idIndex);
   }
 
@@ -404,7 +411,7 @@ export function extractJsonLd(root) {
   return articles;
 }
 
-export function extractMetadata(root) {
+export function extractMetadata(root, schema) {
   const body = root.find("body");
   const bodyId = body ? body.nodeId : null;
 
@@ -496,7 +503,7 @@ export function extractMetadata(root) {
     ogType: pick("og:type"),
     canonicalUrl: canonHead || canonBody,
     ogUrl: pick("og:url"),
-    jsonldArticles: extractJsonLd(root),
+    jsonldArticles: extractJsonLd(root, schema),
     metaAuthors,
     metaDates,
   };

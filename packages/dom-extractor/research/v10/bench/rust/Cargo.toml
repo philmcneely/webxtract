@@ -1,0 +1,12 @@
+[package]
+name="firecrawl-offline"
+version="0.1.1"
+edition="2021"
+[dependencies]
+kuchikiki="0.8.9-speedreader"
+regex="1.11.2"
+serde={version="1.0.219",features=["derive"]}
+serde_json={version="1.0.143",features=["preserve_order"]}
+url="2.5.9"
+[profile.release]
+strip=true

@@ -1,114 +1,88 @@
 # webxtract
 
-A 99 KB machine learning library that extracts title, authors, publication date, and clean article body directly from raw HTML.
+Extract article text, titles, authors and publication dates from HTML. Experimental rich mode adds Markdown, cleaned HTML and structured media. The parser and v10.4 machine learning model run locally with zero runtime dependencies.
 
-[Live demo](https://webxtract.taekim.dev) · [Benchmarks](https://webxtract.taekim.dev/#benchmarks) · [How it works](https://webxtract.taekim.dev/#how-it-works) · [GitHub](https://github.com/taehnkim/webxtract)
+[Try the playground](https://webxtract.taekim.dev) · [Benchmarks](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md) · [Source](https://github.com/taehnkim/webxtract)
 
-- **Under 99 KB gzipped** — includes the streaming HTML parser and quantized model weights (`33.9 KB` uncompressed).
-- **~4.7 ms median latency** — runs locally on CPU with no `jsdom`, no LLM, and no external API calls.
-- **Zero runtime dependencies** — works across arbitrary websites without CSS selectors or per-site rules.
-- **Honest missing fields** — returns `authors: []` on uncredited articles and `publishedAt: null` when no publication date is present.
-
-## Installation
+## Install
 
 ```sh
 npm install webxtract
 ```
 
-## Quick start
+Use ES modules with Node.js 20+ or a browser bundler that supports the browser export condition, top-level await and DecompressionStream.
+
+## Extract text
 
 ```js
 import { extract } from 'webxtract'
 
 const url = 'https://go.dev/blog/maps'
-const html = await fetch(url).then(r => r.text())
+const response = await fetch(url)
+if (!response.ok) throw new Error(response.statusText)
+const html = await response.text()
+
 const article = await extract(html, { url })
-
-console.log(article)
+console.log(article.title, article.authors, article.publishedAt)
+console.log(article.bodyText)
 ```
 
-Example output (abbreviated):
+Supply the HTML string yourself. The optional URL resolves relative links and provides metadata hints. Webxtract makes no network requests and does not run page scripts. Input must be nonempty HTML up to 10 MiB.
 
-```json
-{
-  "isArticle": true,
-  "title": "Go maps in action",
-  "authors": ["Andrew Gerrand"],
-  "publishedAt": "2013-02-06",
-  "bodyText": "One of the most useful data structures in computer science is the hash table..."
-}
+The default `mode: 'text'` keeps the article filter and return shape from 0.0.3. Check `isArticle` before indexing. Missing authors return `[]`. Missing title, date and body return `null`. Dates use `YYYY-MM-DD` when the full day is available. Results include field confidences, `bodyBlockIds`, `publishedAtRaw` and `modelVersion`. Model predictions may differ between releases.
+
+## Extract Markdown and HTML
+
+```js
+const page = await extract(html, { url, mode: 'rich' })
+
+console.log(page.markdown, page.html, page.bodyText)
+console.log(page.images, page.embeds, page.codeBlocks, page.footnotes)
 ```
 
-## What it does
+Rich mode is experimental. It attempts extraction even when `isArticle` is false, including short pages, discussions and documentation. It selects and renders a content region, so its `bodyText` can differ from text mode. It can miss endnotes or include unrelated replies. Treat extracted HTML, links and Markdown as untrusted input and sanitize before rendering.
 
-Given raw HTML containing navigation, headers, article prose, and footers:
+| Field | Rich output |
+| --- | --- |
+| `markdown`, `html` | Markdown and a cleaned HTML fragment |
+| `image`, `images`, `embeds` | Lead image URL, images with alt text and embedded media links |
+| `codeBlocks`, `equations`, `footnotes`, `charts` | Structured content when present |
+| `site`, `domain`, `language`, `description`, `favicon` | Page metadata |
+| `schemaOrgData`, `metaTags` | Source metadata |
+| `wordCount`, `parseTime`, `extractorType` | Word count, elapsed milliseconds and detected content type |
 
-```html
-<nav>Home · Docs · Careers</nav>
-<header>
-  <h1>Why we batched our writes</h1>
-  <p class="byline">By Tae Kim</p>
-  <time datetime="2026-05-04">May 4, 2026</time>
-</header>
-<article>
-  <p>Our crawler used to write one row at a time. Now it sends 500 rows in a single request.</p>
-</article>
-<footer>Share on LinkedIn</footer>
-```
-
-`webxtract` strips surrounding boilerplate and returns structured fields:
-
-```json
-{
-  "isArticle": true,
-  "title": "Why we batched our writes",
-  "authors": ["Tae Kim"],
-  "publishedAt": "2026-05-04",
-  "bodyText": "Our crawler used to write one row at a time. Now it sends 500 rows in a single request."
-}
-```
+TypeScript selects `RichResult` for a literal `mode: 'rich'` and `ExtractionResult` by default. Use `as const` for a shared options object. The optional `webxtract/schema.json` describes individual results.
 
 ## Batch extraction
 
 ```js
 import { extractMany } from 'webxtract'
 
-const batch = await extractMany(htmlPages)
-
+const batch = await extractMany([html, '<main>Another page</main>'], { mode: 'rich' })
 for (const item of batch.results) {
-  if (item.status === 'ok') {
-    console.log(item.result.title)
-  }
+  if (item.status === 'ok') console.log(item.result.markdown)
+  else console.error(item.error.code, item.error.message)
 }
 ```
 
-For multi-core parallel extraction in Node.js, import `extractMany` from `webxtract/batch`.
+The main batch API preserves order and returns `modelVersion` once per batch. For CPU parallelism in Node, use the separate worker pool with per-page URLs.
 
-## Use cases
+```js
+import { extractMany as parallel } from 'webxtract/batch'
 
-- Search engines and web crawlers
-- Cleaning HTML before generating embeddings or RAG chunks
-- RSS readers and article summarizers
-- Structured metadata extraction in ETL pipelines
+const rows = await parallel([{ html, url }], { workers: 4, mode: 'text' })
+for (const row of rows) {
+  if ('result' in row) console.log(row.result.bodyText)
+  else console.error(row.error)
+}
+```
 
-## How it works
+## Performance
 
-Trained on 1,384 real HTML pages across 599 domains, including 777 reviewed engineering articles:
+On 710 held-out pages from 270 publisher groups, the v10.4 checkpoint had median extraction times of 4.23 ms in text mode and 7.19 ms in rich mode. Downloads were excluded. Results depend on input and hardware. Each entry includes both modes. With gzip level 9, Node is 92,187 bytes and the browser is 93,775 bytes. These figures are per runtime, not the entire npm archive.
 
-1. A streaming HTML tokenizer splits the page into text blocks without building a browser DOM.
-2. Each block and candidate is scored on position, length, HTML tags, link density, metadata, and surrounding structure.
-3. Quantized gradient-boosted decision trees predict the title, authors, publication date, and article body.
-4. Selected blocks are assembled into a structured article object.
-
-[Architecture details and benchmarks →](https://webxtract.taekim.dev/#how-it-works)
-
-## Limitations
-
-- Alpha release; extraction accuracy varies across websites and layouts.
-- Requires Node.js 20+.
-- Accepts raw HTML strings — fetching and JavaScript rendering are handled by the caller.
-- Missing authors return `[]`; unknown publication dates return `null`.
+[Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md) · [Rich mode details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
 
 ## License
 
-MIT
+MIT. See LICENSE and THIRD_PARTY_LICENSES.txt.

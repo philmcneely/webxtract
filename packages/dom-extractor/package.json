@@ -1,10 +1,10 @@
 {
   "name": "webxtract",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "author": "Tae Kim <https://taekim.dev>",
   "type": "module",
   "license": "MIT",
-  "description": "Alpha release. Extract article titles, authors, dates and body text from HTML on CPU.",
+  "description": "Extract article text, metadata, Markdown and cleaned HTML locally with a small machine learning model.",
   "publishConfig": {
     "access": "public"
   },
@@ -17,7 +17,9 @@
     "scraping",
     "ml",
     "gbdt",
-    "zero-dependencies"
+    "zero-dependencies",
+    "markdown",
+    "html-to-markdown"
   ],
   "repository": {
     "type": "git",
@@ -35,6 +37,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "browser": "./dist/browser.js",
       "import": "./dist/index.js"
     },
     "./schema.json": "./schema.json",
@@ -44,20 +47,29 @@
     }
   },
   "files": [
-    "dist",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/browser.js",
+    "dist/batch.js",
+    "dist/batch.d.ts",
     "schema.json",
     "THIRD_PARTY_LICENSES.txt",
     "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/extract.test.js",
+    "test": "node --test test/*.test.js",
     "prepack": "npm run build",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "bench:defuddle": "node scripts/defuddle.mjs"
   },
   "devDependencies": {
+    "@gfx/zopfli": "1.0.15",
+    "acorn": "8.19.2",
     "entities": "7.0.1",
     "esbuild": "0.25.12",
-    "htmlparser2": "10.1.0"
+    "htmlparser2": "10.1.0",
+    "linkedom": "0.18.13",
+    "marked": "18.4.2"
   }
 }
