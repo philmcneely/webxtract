@@ -1,7 +1,7 @@
 import { extract } from "./webxtract.browser.mjs?v=2c56531a";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
-import sampleHtml from "./samples/articles.mjs?v=d103e1d5";
+import sampleHtml from "./samples/articles.mjs?v=cb3e9297";
 
 const $ = (id) => document.getElementById(id);
 
@@ -109,10 +109,21 @@ chart("size", sizes, [{
 }], v => v.toFixed(2) + " KB");
 
 // Install copy
+let installTimer;
 $("copy-install").addEventListener("click", async () => {
-  await navigator.clipboard.writeText("npm install webxtract").catch(() => {});
-  $("copy-install").textContent = "copied";
-  setTimeout(() => ($("copy-install").textContent = "copy"), 1200);
+  const feedback = $("install-feedback");
+  try {
+    await navigator.clipboard.writeText($("install-command").textContent);
+    feedback.textContent = "Copied!";
+  } catch {
+    feedback.textContent = "Copy failed";
+  }
+  feedback.classList.add("visible");
+  clearTimeout(installTimer);
+  installTimer = setTimeout(() => {
+    feedback.classList.remove("visible");
+    feedback.textContent = "Copy";
+  }, 1500);
 });
 
 // Language snippet switcher
@@ -142,6 +153,7 @@ const demo = $("demo");
 const input = $("fetch-url-input");
 const clear = demo.querySelector(".wx-clear");
 const link = demo.querySelector(".wx-link");
+const original = demo.querySelector(".wx-original");
 const examples = [...demo.querySelectorAll("[data-url]")];
 const notice = demo.querySelector(".wx-alert");
 const statusText = demo.querySelector(".wx-time");
@@ -163,14 +175,14 @@ function articleUrl(value) {
   }
 }
 
-function updateInput() {
+function updateInput(selectedExample) {
   const url = articleUrl(input.value.trim());
   if (url) link.href = url;
   else link.removeAttribute("href");
   clear.hidden = !input.value;
   notice.hidden = true;
   for (const example of examples) {
-    example.setAttribute("aria-pressed", String(input.value.trim() === example.dataset.url));
+    example.setAttribute("aria-pressed", String(example === selectedExample));
   }
 }
 
@@ -226,10 +238,18 @@ function renderBody(markup, url) {
 }
 
 const articleKeys = new Set(["title", "authors", "publishedAt", "bodyText", "markdown", "html"]);
+const jsonPriority = [
+  "modelVersion", "title", "titleConfidence",
+  "publishedAt", "publishedAtRaw", "publishedAtConfidence",
+  "authors", "authorConfidences", "bylineConfidence", "authorPresence",
+  "description", "wordCount", "bodyConfidence", "bodyText", "markdown", "html",
+];
 
 function highlightJson(article) {
-  // Tokenize serialized JSON so strings containing markup stay literal.
-  const json = JSON.stringify(article, null, 2);
+  // Order the demo only. Keep every field, including nested publisher metadata.
+  const { bodyBlockIds, ...fields } = article;
+  const first = Object.fromEntries(jsonPriority.map(key => [key, fields[key]]));
+  const json = JSON.stringify({ ...first, ...fields, bodyBlockIds }, null, 2);
   const tokens = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
   const fragment = document.createDocumentFragment();
   let end = 0;
@@ -318,6 +338,33 @@ function syncScroll(event) {
 sourcePane.addEventListener("scroll", syncScroll);
 reader.addEventListener("scroll", syncScroll);
 
+// Open the complete article at the feature named by the example. Keep both
+// panes independently positioned until the reader starts scrolling.
+function revealExample(view, focus) {
+  if (!focus || view === "json") return;
+  const target = body.querySelector(focus);
+  if (!target) return;
+  if (view === "preview") {
+    reader.scrollTop += target.getBoundingClientRect().top - reader.getBoundingClientRect().top - 22;
+    return;
+  }
+  const text = source.firstChild;
+  if (!text) return;
+  const markers = {
+    table: /^\| /m, ol: /^1\. /m, blockquote: /^> /m, pre: /^```/m, img: /!\[/, h2: /^## /m,
+  };
+  const index = view === "html" ? text.data.indexOf("<" + target.localName)
+    : markers[focus] ? text.data.search(markers[focus]) : -1;
+  if (index < 0) return;
+  const range = document.createRange();
+  range.setStart(text, index);
+  range.setEnd(text, index + 1);
+  for (const [pane, item] of [[sourcePane, range], [reader, target]]) {
+    pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - 22;
+    mirrored.set(pane, pane.scrollTop);
+  }
+}
+
 function renderView(view) {
   scrollMap = null;
   mirrored.clear();
@@ -348,6 +395,7 @@ function renderView(view) {
     reader.scrollTop = 0;
   }
   result.hidden = false;
+  revealExample(view, output.focus);
 }
 
 for (const button of views) {
@@ -376,20 +424,23 @@ async function loadPage(raw, signal) {
   return { url: articleUrl(page.url) || raw, html: page.html };
 }
 
-function resetDemo() {
+function resetDemo(selectedExample) {
   clearTimeout(editTimer);
   pending?.abort();
   pending = null;
   output = null;
-  updateInput();
+  original.hidden = true;
+  original.removeAttribute("href");
+  updateInput(selectedExample);
   result.hidden = true;
   result.setAttribute("aria-busy", "false");
   check.setAttribute("hidden", "");
   statusText.textContent = input.value ? "Ready" : "Paste an article URL";
 }
 
-async function runDemo(warmUp = false) {
-  resetDemo();
+async function runDemo(example, warmUp = false) {
+  resetDemo(example);
+  if (example) renderView(example.dataset.open);
   const raw = input.value.trim();
   if (!raw) return;
   const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
@@ -412,8 +463,11 @@ async function runDemo(warmUp = false) {
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
-    output = { article, url };
+    // Start the default article at its byline. Explicit example clicks jump to the feature.
+    output = { article, url, focus: warmUp ? null : example?.dataset.focus };
     renderView(result.dataset.view);
+    original.href = url;
+    original.hidden = false;
     check.removeAttribute("hidden");
     statusText.textContent = "Extracted in " + ms.toFixed(1) + " ms";
   } catch (err) {
@@ -454,9 +508,10 @@ demo.querySelector("form").addEventListener("submit", (event) => {
 for (const example of examples) {
   example.addEventListener("click", () => {
     input.value = example.dataset.url;
-    runDemo();
+    runDemo(example);
   });
 }
 
-input.value = examples[0].dataset.url;
-runDemo(true);
+const defaultExample = demo.querySelector("[data-default]");
+input.value = defaultExample.dataset.url;
+runDemo(defaultExample, true);
