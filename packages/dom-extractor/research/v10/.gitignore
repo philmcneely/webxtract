@@ -1,0 +1,7 @@
+weights.js
+build/
+bench/python/
+bench/rust/target/
+bench/rust/src/html.rs
+bench/rust/src/markdown.rs
+bench/rust/src/parser.rs

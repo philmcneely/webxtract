@@ -8,7 +8,9 @@ export function find(n, p) {
 export function text(n, depth = 0) {
   if (!n || depth > 160) return "";
   if (typeof n === "string") return n;
-  return n.children.map((c) => text(c, depth + 1)).join("");
+  let out = "";
+  for (const c of n.children) out += text(c, depth + 1);
+  return out;
 }
 export function urlOf(s, base, link = false) {
   if (typeof s !== "string" || !s.trim()) return "";
@@ -23,20 +25,22 @@ export function urlOf(s, base, link = false) {
     return "";
   }
 }
-export const escape = (s) =>
-  s
+export const escape = (s) => !/[<>&\\`*_\[\]]/.test(s) ? s : s
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/&lt;([\w.+-]+@[\w.-]+)&gt;/g, "<$1>")
     .replace(/([\\`*_[\]])/g, "\\$1");
-export const norm = (s) => s.replace(/\s+/g, " ").trim();
+export const norm = (s) => /[^\S ]|  /.test(s) ? s.replace(/\s+/g, " ").trim() : s.trim();
 export const block = (s) => (s ? "\n\n" + s + "\n\n" : "");
 export const pair = (plain = "", md = plain) => ({ plain, md });
 export function join(parts, separator = "") {
-  return pair(
-    parts.map((p) => p.plain).join(separator),
-    parts.map((p) => p.md).join(separator),
-  );
+  if (!parts.length) return pair();
+  let plain = parts[0].plain, md = parts[0].md;
+  for (let i = 1; i < parts.length; i++) {
+    plain += separator + parts[i].plain;
+    md += separator + parts[i].md;
+  }
+  return pair(plain, md);
 }
 export function cleaned(p) {
   return pair(
@@ -210,7 +214,10 @@ function normalizeMarkdown(markdown) {
       if (lines.at(-1) !== "  ") lines.push(line);
       continue;
     }
-    if (!line.trim()) {
+    if (line && !/^\s| $| [,.]|  [”’]/.test(line)) {
+      lines.push(line);
+      blank = false;
+    } else if (!line.trim()) {
       if (!blank) lines.push("");
       blank = true;
     } else {

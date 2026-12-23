@@ -109,6 +109,22 @@ const EXTRACTION_RULES = [
 
 const EMPTY_SET = new Set();
 
+// Count transitions into words without materializing a string per token.
+function wordCount(s) {
+  let total = 0, inWord = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    const space = c === 32 || (c >= 9 && c <= 13) || (c >= 160 && /\s/.test(s[i]));
+    if (!inWord && !space) total++;
+    inWord = !space;
+  }
+  return total;
+}
+
+function collapseSpaces(s) {
+  return /[^\S ]|  /.test(s) ? s.replace(WS_RE, " ") : s;
+}
+
 function pySplitWS(s) {
   const t = s.trim();
   return t ? t.split(/\s+/) : [];
@@ -116,6 +132,7 @@ function pySplitWS(s) {
 
 function normalizeTokens(raw) {
   if (!raw) return "";
+  if (!/[A-Z]/.test(raw)) return raw.replace(NON_ALNUM_RE, " ").trim();
   return raw
     .replace(CAMEL_1_RE, "$1 $2")
     .replace(CAMEL_2_RE, "$1 $2")
@@ -196,7 +213,9 @@ const DEFAULT_CTX = Object.freeze({
 });
 
 function computeElementContext(tag, attrs, parentCtx, classCache) {
-  const hasAttrs = attrs && Object.keys(attrs).length > 0;
+  const hasAttrs = attrs && (attrs.class || attrs.id || attrs.role || attrs.style ||
+    attrs.hidden != null || attrs["aria-hidden"] || attrs["aria-label"] ||
+    attrs["data-testid"] || attrs.itemprop || attrs.rel);
   if (!hasAttrs) {
     const inNav = parentCtx.inNav || tag === "nav";
     const inFooter = parentCtx.inFooter || tag === "footer";
@@ -326,7 +345,7 @@ function joinSpacedChunks(chunks) {
   const out = [];
   for (const raw of chunks) {
     if (!raw) continue;
-    let collapsed = raw.replace(WS_RE, " ");
+    let collapsed = collapseSpaces(raw);
     if (!collapsed) continue;
     if (out.length === 0) {
       const stripped = collapsed.trimStart();
@@ -499,7 +518,7 @@ function firstVisibleChar(node) {
   return null;
 }
 
-const indexTags = new Set(["link","script","meta","article","body"]);
+const indexTags = new Set(["link","script","meta","article","body","title","time","main","h1","svg"]);
 export class V2Node {
   constructor(tag, attrs, parent, depth, nodeId, context) {
     this.tag = tag;
@@ -508,13 +527,18 @@ export class V2Node {
     this.parent = parent;
     this.depth = depth;
     this.nodeId = nodeId;
+    // Nodes have one-based preorder IDs. The parser closes the contiguous
+    // subtree ranges once, after all implied end tags have been resolved.
+    this.order = parent?.order || [];
+    this.stop = nodeId;
+    this.ancestry = this.classNames = undefined;
     this.context = context;
     this.isRawText = RAW_TEXT_TAGS.has(tag);
   }
 
   classes() {
     const raw = this.attrs.class;
-    return raw ? pySplitWS(raw) : [];
+    return raw ? (this.classNames ??= pySplitWS(raw)) : [];
   }
 
   ancestors() {
@@ -528,6 +552,16 @@ export class V2Node {
   }
 
   *iterElements(skipTags = null) {
+    // Detached nodes (such as split footnote fragments) still use the stack.
+    if (this.nodeId === 0 ? this.index : this.order[this.nodeId - 1] === this) {
+      let i = Math.max(0, this.nodeId - 1);
+      while (i < this.stop) {
+        const el = this.order[i++];
+        if (skipTags?.has(el.tag)) i = el.stop;
+        else yield el;
+      }
+      return;
+    }
     const stack = [this];
     while (stack.length > 0) {
       const cur = stack.pop();
@@ -560,6 +594,13 @@ export class V2Node {
   }
 
   find(tagName, skipTags = null) {
+    if (!skipTags && this.index && indexTags.has(tagName))
+      return this.index.get(tagName)?.[0] ?? null;
+    if (!skipTags && this.nodeId && this.order[this.nodeId - 1] === this) {
+      for (let i = this.nodeId - 1; i < this.stop; i++)
+        if (this.order[i].tag === tagName) return this.order[i];
+      return null;
+    }
     for (const el of this.iterElements(skipTags)) {
       if (el.tag === tagName) return el;
     }
@@ -640,7 +681,7 @@ export class V2Node {
     const placeholders = [];
 
     const appendInline = (value, afterElement) => {
-      let collapsed = value.replace(WS_RE, " ");
+      let collapsed = collapseSpaces(value);
       if (!collapsed) return;
       if (parts.length === 0) {
         const stripped = collapsed.trimStart();
@@ -819,6 +860,7 @@ export function parseHtml(html) {
         const ctx = computeElementContext(tag, attribs || {}, parent.context, classCache);
         const node = new V2Node(tag, attribs || {}, parent, parent.depth + 1, nextId++, ctx);
         parent.children.push(node);
+        root.order.push(node);
         if (indexTags.has(tag)) {
           if (!root.index.has(tag)) root.index.set(tag, [])
           root.index.get(tag).push(node)
@@ -858,6 +900,10 @@ export function parseHtml(html) {
 
   parser.write(html);
   parser.end();
+  for (let i = root.order.length - 1; i >= 0; i--) {
+    const node = root.order[i];
+    if (node.stop > node.parent.stop) node.parent.stop = node.stop;
+  }
   return root;
 }
 
@@ -970,7 +1016,7 @@ function formatInlineRun(items) {
         prevWasElement = false;
         continue;
       }
-      let collapsed = item.replace(WS_RE, " ");
+      let collapsed = collapseSpaces(item);
       if (parts.length === 0) {
         const stripped = collapsed.trimStart();
         if (stripped) parts.push(stripped);
@@ -1077,9 +1123,9 @@ export function extractBlocks(root) {
   const emitElement = (node, items = [node], tag = node.tag, clean = node.readableText()) => {
     if (!clean) return;
 
-    const words = pySplitWS(clean);
+    const words = wordCount(clean);
     const { bio, inLink } = collectAncestorInfo(node);
-    const { linkCount, linkWordCount } = countLinksInItems(items, inLink, words.length);
+    const { linkCount, linkWordCount } = countLinksInItems(items, inLink, words);
     const ctx = effectiveBlockContext(node, items);
     blocks.push({
       blockId: blocks.length,
@@ -1088,7 +1134,7 @@ export function extractBlocks(root) {
       tag,
       text: clean,
 
-      wordCount: words.length,
+      wordCount: words,
       charCount: clean.length,
       linkCount,
       linkWordCount,

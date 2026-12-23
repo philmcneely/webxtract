@@ -16,9 +16,13 @@ export function collectNotes(all, base) {
     if (!definitions.has(def)) definitions.set(def, definitions.size + 1);
     refs.set(ref, definitions.get(def));
   };
+  const links = [];
   for (const n of all) {
     const a = n.attrs,
       c = cls(n);
+    // The second pass only resolves reference candidates. Definitions can
+    // be attached to arbitrary elements and are indexed in this first pass.
+    if (n.tag==="sup" || a.href?.includes("#") || a["data-definition"] || (c && /foot|aside-link/.test(c))) links.push(n);
     if (a.id || a.name) targets.set(a.id || a.name, n);
     if (c === "footnote-footer" && kids(n)[0]?.tag === "a")
       skip.add(kids(n)[0]);
@@ -103,7 +107,7 @@ export function collectNotes(all, base) {
   // LaTeXML references may be absolute URLs. Resolve only bibliography
   // entries actually present in this document and keep bibliography order.
   const bibliography = new Map();
-  for (const n of all) {
+  for (const n of links) {
     if (n.tag !== "a" || !n.classes().includes("ltx_ref")) continue;
     const id = n.attrs.href?.split("#")[1],
       def = targets.get(id);
@@ -125,7 +129,7 @@ export function collectNotes(all, base) {
   }
   for (const [marker, body] of inline)
     if (skip.has(marker) && marker.attrs.id) targets.set(marker.attrs.id, body);
-  for (const n of all) {
+  for (const n of links) {
     if (skip.has(n)) continue;
     const a = n.attrs,
       p = n.parent;

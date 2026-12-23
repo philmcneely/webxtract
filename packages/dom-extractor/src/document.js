@@ -444,10 +444,56 @@ function announcement(data, base, embeds) {
   return join(parts);
 }
 
+function selectArticle(all, root, model, blocks, notes) {
+  return articleRange(
+    selectRoot(all, root),
+    all,
+    root,
+    model,
+    blocks,
+    notes,
+  );
+}
+
+function projectArticle(model, plain, main, thread, cleanedStructure, equations, codeBlocks, footnotes) {
+  // Preserve the model's prose selection for long articles. Short pages,
+  // structured content and threads rely on the document renderer. A large
+  // length discrepancy suggests a missed section or competing region.
+  const bodyText =
+    model.isArticle &&
+    !thread &&
+    !cleanedStructure &&
+    !equations.length &&
+    !codeBlocks.length &&
+    !footnotes.length &&
+    model.bodyText?.length >= 1200 &&
+    plain.length > model.bodyText.length * 0.63 &&
+    !(
+      find(
+        main,
+        (n) =>
+          n.tag === "table" && !/nutrition/i.test(cls(n) + " " + n.attrs.id),
+      ) &&
+      plain.length > model.bodyText.length * 1.1 &&
+      plain.endsWith(model.bodyText.slice(-64)) &&
+      plain.startsWith(model.bodyText.slice(0, 64))
+    ) &&
+    plain.length < model.bodyText.length * 1.65
+      ? model.bodyText
+      : plain || model.bodyText;
+  return bodyText;
+}
+
 export function documentContent(root, url, model, blocks, meta, schema) {
+  return renderDocument(root, url, model, blocks, meta, schema, selectArticle, projectArticle);
+}
+
+// Both engines render the same tree. Selection and projection are provided
+// separately so an alternate engine need not ship the v9 selection policy.
+export function renderDocument(root, url, model, blocks, meta, schema, select, project) {
   // The article pipeline strips asides and scripts for speed. Here we also
   // need off-page notes, math sources and alternate image URLs.
-  const all = Array.from(root.iterElements());
+  const all = root.order;
   const { base, fields } = documentMetadata(all, url, meta, schema, model);
   const notes = collectNotes(all, base);
   const citations = new Map();
@@ -460,20 +506,13 @@ export function documentContent(root, url, model, blocks, meta, schema) {
       citations.set(href, notes.definitions.size + citations.size + 1);
     citationIds.set(n, citations.get(href));
   }
-  const { main, bounds } = articleRange(
-    selectRoot(all, root),
-    all,
-    root,
-    model,
-    blocks,
-    notes,
-  );
+  const { main, bounds } = select(all, root, model, blocks, notes);
   const longform = main.attrs["data-testid"] === "twitterArticleRichTextView";
   const records = [];
   const chartByNode = new Map();
-  for (const n of main.iterElements()) {
+  for (const n of root.findAll("svg")) {
     if (
-      n.tag !== "svg" ||
+      n.nodeId < main.nodeId || n.nodeId > main.stop ||
       n
         .ancestors()
         .some((v) =>
@@ -1627,31 +1666,7 @@ export function documentContent(root, url, model, blocks, meta, schema) {
     }
   }
   const image = fields.image || images[0]?.src || null;
-  // Preserve the model's prose selection for long articles. Short pages,
-  // structured content and threads rely on the document renderer. A large
-  // length discrepancy suggests a missed section or competing region.
-  const bodyText =
-    model.isArticle &&
-    !thread &&
-    !cleanedStructure &&
-    !equations.length &&
-    !codeBlocks.length &&
-    !footnotes.length &&
-    model.bodyText?.length >= 1200 &&
-    plain.length > model.bodyText.length * 0.63 &&
-    !(
-      find(
-        main,
-        (n) =>
-          n.tag === "table" && !/nutrition/i.test(cls(n) + " " + n.attrs.id),
-      ) &&
-      plain.length > model.bodyText.length * 1.1 &&
-      plain.endsWith(model.bodyText.slice(-64)) &&
-      plain.startsWith(model.bodyText.slice(0, 64))
-    ) &&
-    plain.length < model.bodyText.length * 1.65
-      ? model.bodyText
-      : plain || model.bodyText;
+  const bodyText = project(model, plain, main, thread, cleanedStructure, equations, codeBlocks, footnotes);
   return {
     ...fields,
     ...countWords(bodyText),

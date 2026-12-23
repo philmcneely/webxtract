@@ -276,7 +276,7 @@ export function mathMarkdown({ latex, display }) {
 
 // Read delimited source only in ordinary text nodes, never in code fences.
 export function mathText(raw, equations) {
-  const s = raw.replace(/[ \t\n\r\f\u00a0]+/g, " ");
+  const s = /  |[\t\n\r\f\u00a0]/.test(raw) ? raw.replace(/[ \t\n\r\f\u00a0]+/g, " ") : raw;
   if (!s.includes("$") && !s.includes("\\")) return pair(s, escape(s));
   let md = "",
     start = 0;
