@@ -28,7 +28,7 @@
 
 ## Install
 
-[Webxtract v0.0.5](https://www.npmjs.com/package/webxtract/v/0.0.5) supports JavaScript and TypeScript. Python support is unreleased.
+[Webxtract v0.0.6](https://www.npmjs.com/package/webxtract/v/0.0.6) supports JavaScript and TypeScript. Python support is unreleased.
 
 ```sh
 npm install webxtract
@@ -60,7 +60,7 @@ Pass the HTML string directly. If you know the source URL, use `extract(html, { 
 
 ## Choose your output formats
 
-In v0.0.5, pass a nonempty `formats` array to choose which body fields to return. Combine formats in any order. Repeating a format has no effect.
+Pass a nonempty `formats` array to choose which body fields to return. Combine formats in any order. Repeating a format has no effect.
 
 | Requested formats | Body fields | Additional data |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ In v0.0.5, pass a nonempty `formats` array to choose which body fields to return
 
 All results include `isArticle`, `title`, `authors`, `publishedAt` and confidence scores. Missing authors return `[]`. Missing titles, dates and requested plain text return `null`. Unrequested body fields are absent.
 
-When a standalone dateline gives only a month and year, `publishedAt` defaults to the first of that month. For example, `January 2012` returns `2012-01-01` and `publishedAtRaw` preserves `January 2012`. An explicit day takes precedence.
+For month-only dates like `January 2012`, `publishedAt` defaults to `2012-01-01` and `publishedAtRaw` keeps the original text.
 
 ### Markdown and HTML
 
