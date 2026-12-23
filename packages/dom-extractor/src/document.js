@@ -306,6 +306,12 @@ function articleRange(main, all, root, model, blocks, notes) {
     picked.length >= 1 &&
     model.bodyText?.length >= 200 &&
     picked.some((b) => b.wordCount >= 12);
+  return spanRange(main, all, root, blocks, notes, picked, article);
+}
+
+// Apply model-selected endpoints without discarding adjacent figures or
+// linked notes. The calling engine decides whether the input needs clipping.
+export function spanRange(main, all, root, blocks, notes, picked, article) {
   const bounds = new Set();
   if (article) {
     const lo = picked[0].element.nodeId,

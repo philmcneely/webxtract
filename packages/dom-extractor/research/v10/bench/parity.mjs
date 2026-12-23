@@ -1,11 +1,13 @@
 // Compare all public fields including confidences, block IDs and rich output.
 import { resolve } from "node:path";
-import { createReadStream } from "node:fs";
-import { createInterface } from "node:readline";
+import { lines } from "../lines.mjs";
+import { reference as loadSource } from "../reference.mjs";
 import { isDeepStrictEqual } from "node:util";
 const [reference, node, browser, ...corpora] = process.argv.slice(2);
 const builds = await Promise.all(
-  [reference, node, browser].map((file) => import(resolve(file))),
+  [reference, node, browser].map((file) =>
+    file === "--source" ? loadSource("index.js") : import(resolve(file)),
+  ),
 );
 let count = 0;
 async function check(html, url) {
@@ -99,7 +101,7 @@ for (let i = 0; i < 320; i++) {
 console.log("Matched synthetic pages", count);
 for (const file of corpora) {
   const before = count;
-  for await (const line of createInterface({ input: createReadStream(file) })) {
+  for await (const line of lines(file)) {
     const { html, url } = JSON.parse(line);
     await check(html, url);
   }

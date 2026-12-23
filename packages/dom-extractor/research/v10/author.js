@@ -44,7 +44,7 @@ export function bylines(meta, root, blocks, key) {
       if (!z) {
         z = {
           value: v,
-          bits: Array(18).fill(0),
+          bits: Array(23).fill(0),
           hits: 0,
           visible: 0,
           clean: 0,
@@ -95,6 +95,7 @@ export function bylines(meta, root, blocks, key) {
         v.entityType === "Person" ? 0 : v.entityType === "Organization" ? 1 : 2,
       );
   for (const a of meta.metaAuthors) if (!a.isUrl) add(a.value, 3);
+  if (meta.ogSiteName) add(meta.ogSiteName, 18);
   for (const n of root.order) {
     const a = n.attrs;
     if (
@@ -104,6 +105,20 @@ export function bylines(meta, root, blocks, key) {
       )
     )
       add(a.content, 9);
+    if (n.tag === "a" && /^mailto:/i.test(a.href)) add(n.readableText(), 19, n);
+    if (
+      n.tag === "meta" &&
+      /^(?:fediverse:creator|twitter:site|byl|byline|dc.creator.name)$/i.test(
+        a.name || a.property,
+      )
+    )
+      add(a.content, 20);
+    if (
+      n.tag === "a" &&
+      (a.href === "/" || a.href === "./") &&
+      n.context.inHeader
+    )
+      add(n.readableText(), 21, n);
     if (n.tag === "a" && /\bme\b/i.test(a.rel)) add(n.readableText(), 14, n);
     if (
       a.itemprop === "name" &&
@@ -148,7 +163,22 @@ export function bylines(meta, root, blocks, key) {
       n = b.element,
       f = b.context.extractionClassFlags;
     if (f.has("author") || f.has("byline")) add(s, 7, n);
-    const m = cue.exec(s);
+    const copy =
+      /(?:©|copyright)\s*(?:\(c\)\s*)?(?:\d{4}(?:\s*[-–]\s*\d{2,4})?\s*)?([\p{L}][\p{L}\p{M}\x27’ -]{1,70}?)(?:[.,|•]|\s+all rights|$)/iu.exec(
+        s,
+      );
+    if (copy) add(copy[1], 22, n);
+    // In running prose “by” frequently introduces a means or method.
+    const match = cue.exec(s);
+    const m =
+      match &&
+      (!match.index ||
+        f.has("byline") ||
+        f.has("author") ||
+        calendar.test(s) ||
+        /[|•·:—–-]\s*$/.test(s.slice(0, match.index)))
+        ? match
+        : null;
     if (m) add(s.slice(m.index + m[0].length), 8, n);
     if (b.wordCount <= 5 && b.wordCount > 1 && /^[\p{L}\p{M} .’'-]+$/u.test(s))
       add(s, 12, n);
@@ -209,6 +239,10 @@ export function bylines(meta, root, blocks, key) {
         z.hits / maxHits,
         levels[i] - maxLevels,
         named,
+        !!brand && brand.includes(k),
+        !!brand && k.includes(brand),
+        /^@/.test(s),
+        z.bits[18] && z.visible > 0,
         z.visible,
         z.clean,
         z.credit,

@@ -88,7 +88,7 @@ def main():
     files = [f for folder in args.directories for f in folder.glob("*.json")]
     counts = Counter()
     with args.dest.open("x") as out:
-        for path in sorted(files, key=lambda p: digest("blind-v10.3|" + p.stem)):
+        for path in sorted(files, key=lambda p: digest("blind-v10.4|" + p.stem)):
             x = json.loads(path.read_text())
             page = path.with_suffix(".html").read_text(errors="replace")
             group = family(x["url"])

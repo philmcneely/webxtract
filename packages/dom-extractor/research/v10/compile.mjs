@@ -32,7 +32,7 @@ function inputs(remap) {
     for (let n = data[i++]; n > 0; n--) visit();
     all.push(fields);
   }
-  if (i !== data.length || all.length !== 7)
+  if (i !== data.length || all.length !== 8)
     throw Error("Unknown checkpoint layout");
   return remap ? data : all;
 }
@@ -103,25 +103,14 @@ function lower(source, name) {
       push("summary(z)", 10);
       push("repeats(z)", 3);
       push("repeats(parent)", 3);
-      push("signals", 6);
-      row.push(
-        ...a.slice(4, 8).map(expr),
-        ...structural,
-        ...a.slice(9, -1).map(expr),
-      );
+      row.push(...a.slice(3, -1).map(expr));
       push("doc", 13);
-      if (
-        expr(a[8]) !== "...structural(p)" ||
-        row.length !== 87 ||
-        Math.max(...root) >= row.length
-      )
+      if (row.length !== 53 || Math.max(...root) >= row.length)
         throw Error("Unexpected root layout " + row.length);
       edits.push([
         n.start,
         n.end,
-        "const signals=depthStats([z]);z.x=[" +
-          rootSlots.map((i) => "+(" + row[i] + ")").join(",") +
-          "]",
+        "z.x=[" + rootSlots.map((i) => "+(" + row[i] + ")").join(",") + "]",
       ]);
     }
     if (
@@ -132,8 +121,8 @@ function lower(source, name) {
     ) {
       const a = n.value.callee.object.elements;
       const isName = name === "author.js",
-        fixed = isName ? 18 : 12;
-      if (a.length + fixed - 1 !== (isName ? 61 : 33))
+        fixed = isName ? 23 : 12;
+      if (a.length + fixed - 1 !== (isName ? 70 : 48))
         throw Error("Unexpected metadata layout");
       a.slice(1).forEach((k, i) => {
         if (!(isName ? author : metadata).has(fixed + i))

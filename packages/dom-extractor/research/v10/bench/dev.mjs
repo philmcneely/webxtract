@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-const [corpus, rounds, ...files] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const timingOnly = args[0] !== "--parity";
+if (!timingOnly) args.shift();
+const [corpus, rounds, ...files] = args;
 const builds = await Promise.all(files.map((x) => import(resolve(x))));
 const pages = readFileSync(corpus, "utf8").trim().split("\n").map(JSON.parse);
 const quantile = (x, q) =>
@@ -9,7 +12,7 @@ const print = (x) =>
   [0.5, 0.9, 0.95].map((q) => quantile(x, q).toFixed(2)).join(" ");
 for (const mode of ["article", "document"]) {
   const timers = builds.map(() => pages.map(() => []));
-  let rejected = 0;
+  const rejected = builds.map(() => 0);
   for (let r = 0; r < +rounds; r++) {
     for (let j = r ? 0 : -32; j < pages.length; j++) {
       const i =
@@ -25,11 +28,11 @@ for (const mode of ["article", "document"]) {
           data = await builds[b].extract(html, opts);
         } catch (e) {
           data = { error: e.code ?? e.name };
-          if (!k && j >= 0) rejected++;
+          if (j >= 0) rejected[b]++;
         }
         const took = performance.now() - start;
         if (j >= 0) timers[b][i].push(took);
-        if (!r) {
+        if (!timingOnly && !r) {
           const { modelVersion, parseTime, ...value } = data;
           if (!k) base = value;
           else if (
@@ -56,7 +59,7 @@ for (const mode of ["article", "document"]) {
       mode,
       files[j],
       pages.length,
-      rejected,
+      rejected[j],
       print(rows.map((x) => quantile(x, 0.5))),
     ),
   );

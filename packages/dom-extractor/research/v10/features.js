@@ -73,7 +73,17 @@ function equalKey(s, heading) {
   }
   return nonASCII < 0 ? pos === heading.length : key(s) === heading;
 }
-function sources(meta, root, blocks) {
+// Only compare candidates to visible evidence. Never pass a literal host,
+// slug or class name to the estimator.
+function sources(meta, root, blocks, url) {
+  const address = meta.canonicalUrl || meta.ogUrl || url || "";
+  let path = address.split(/[?#]/)[0].replace(/^(?:https?:)?\/\/[^/]+/i, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {}
+  const slug = new Set(key(path).split(" "));
+  const heading = key(root.find("h1")?.readableText());
+
   const t = new Map(),
     d = new Map();
   function add(map, value, col, n, raw) {
@@ -108,6 +118,13 @@ function sources(meta, root, blocks) {
   add(t, meta.pageTitleStripped, 1);
   add(t, meta.pageTitle, 2);
   add(t, meta.twitterTitle, 3);
+  // Separate document and publication names even when the site suffix
+  // appears first. The ranker decides whether the split is justified.
+  const parts = meta.pageTitle?.split(/\s+[|:•·»«‹›<>–—~\-]\s+|\s*[»«›‹|]\s*/);
+  if (parts?.length > 1) {
+    add(t, parts[0], 8);
+    add(t, parts.at(-1), 9);
+  }
   for (const x of meta.jsonldArticles) {
     add(t, x.headline, 4);
     add(t, x.name, 5);
@@ -116,8 +133,23 @@ function sources(meta, root, blocks) {
     date(x.dateModified, 2);
   }
   for (const x of meta.metaDates) date(x.rawValue, x.isModifiedOnly ? 3 : 4);
+  const pathDate =
+    /(?:^|\/)((?:19|20)\d\d)[/-](\d\d?)[/-](\d\d?)(?:[-/]|$)/.exec(path);
+  if (pathDate) date(pathDate.slice(1).join("-"), 9);
   for (const n of root.order) {
     const at = n.attrs;
+    if (
+      at.itemprop === "datePublished" ||
+      at.itemprop === "dateCreated" ||
+      (n.tag === "meta" &&
+        /^(?:date|publish(?:ed)?[-_]?time|pub[-_]?date|published|dc.date.published)$/i.test(
+          at.name,
+        ))
+    )
+      date(at.content || at.datetime || n.readableText(), 10, n);
+    if (at.itemprop === "headline")
+      add(t, at.content || n.readableText(), 10, n);
+    if (n.tag === "h3") add(t, n.readableText(), 11, n);
     if (n.tag === "time" || at.datetime)
       date(at.datetime || n.readableText(), 5, n);
     if (n.tag === "h1" || n.tag === "h2")
@@ -128,7 +160,7 @@ function sources(meta, root, blocks) {
     const v = b.text,
       n = b.element,
       f = flags(b);
-    if (/\d{4}/.test(v))
+    if (/\d{4}|\d\/\d{1,2}\/\d{2}/.test(v))
       date(v, f.has("publish") ? 6 : f.has("time") ? 7 : 8, n);
   }
   const h = root.find("h1")?.nodeId || 0,
@@ -140,6 +172,9 @@ function sources(meta, root, blocks) {
     return [...map.entries()].map(([id, v], i) => {
       const n = v.node,
         s = v.value;
+      const terms = id.split(" ");
+      let wordsInPath = 0;
+      for (const token of terms) if (slug.has(token)) wordsInPath++;
       return {
         ...v,
         x: [
@@ -165,6 +200,21 @@ function sources(meta, root, blocks) {
           n ? Math.abs(n.nodeId - h) : -1,
           n ? +n.context.isHidden : 0,
           n?.context.chromeClassFlags.size || 0,
+          id === heading,
+          wordsInPath / terms.length,
+          wordsInPath,
+          !!brand && id.includes(brand),
+          n?.context.inArticle || false,
+          n?.context.inHeader || false,
+          n?.context.inMain || false,
+          n?.context.inFooter || false,
+          !!n && n.context.chromeClassFlags.has("comment"),
+          v.bits[5] && n?.tag === "time",
+          n?.attrs.itemprop === "datePublished",
+          n?.attrs.itemprop === "headline",
+          map === d && !!pathDate && v.bits[9] === 1,
+          !!id && social.includes(id),
+          terms.length / Math.max(1, page.length),
         ].map(Number),
       };
     });
@@ -178,7 +228,7 @@ function sources(meta, root, blocks) {
 
 // Aggregate the evidence of each atomic block up its DOM path in one pass.
 // Neither the URL, class strings, nor text identifiers enter the trees.
-export function features(html, document = true) {
+export function features(html, document = true, url = null) {
   const root = parseHtml(trimPage(html, true)),
     blocks = extractBlocks(root),
     schema = [],
@@ -265,9 +315,11 @@ export function features(html, document = true) {
   const depthStats = (path) => {
     let sig = "";
     for (let j = 0; j < path.length && j < 5; j++) {
-      const a = path[j].node.attrs;
+      const z = path[j],
+        a = z.node.attrs;
       if (j) sig += " ";
-      sig += (a.class || "") + " " + (a.id || "") + " " + (a.role || "");
+      sig += z.label ??=
+        (a.class || "") + " " + (a.id || "") + " " + (a.role || "");
     }
     if (labels.has(sig)) return labels.get(sig);
     const value = [
@@ -313,53 +365,64 @@ export function features(html, document = true) {
       ratio(z.last + 1, n),
       z.first <= longest && z.last >= longest,
     ]);
-  const roots = [];
-  if (document)
-    for (const [p, z] of stats) {
-      if (
-        !/^(#document|main|body|div|article|section|form|td|blockquote)$/.test(
-          p.tag,
+  function roots() {
+    const intros = [];
+    const rows = [];
+    if (document)
+      for (const [p, z] of stats) {
+        if (
+          !/^(#document|main|body|div|article|section|form|td|blockquote)$/.test(
+            p.tag,
+          )
         )
-      )
-        continue;
-      const parent = stats.get(p.parent);
-      const signature = (p.attrs.class || "") + " " + (p.attrs.id || "");
-      z.x = [
-        ...summary(z),
-        ...repeats(z),
-        ...repeats(parent),
-        ...depthStats([z]),
-        parent?.paras === z.paras,
-        parent?.count === z.count,
-        z.node.attrs.role === "article",
-        p.attrs.hidden != null,
-        ...structural(p),
-        p.tag === "article",
-        p.tag === "main",
-        p.tag === "body" || p === root,
-        p.tag === "div",
-        p.attrs.role === "main",
-        p.attrs.itemprop === "articleBody",
-        /content|body|text|prose|markdown/i.test(signature),
-        /post|article|story/i.test(signature),
-        ratio(z.words, parent?.words),
-        ratio(z.count, parent?.count),
-        ratio(z.count, n),
-        ratio(z.words, total),
-        p.children.length,
-        !!h1 && p.nodeId < h1.nodeId,
-        ratio(z.prose, z.count),
-        proseBefore[z.first],
-        proseAfter[n - 1 - z.last],
-        ratio(z.prose, totalFree - z.prose + 1),
-        z.first,
-        z.last === n - 1,
-        parent?.longest === z.longest,
-        parent?.words === z.words,
-        ...doc,
-      ].map(Number);
-      roots.push(z);
-    }
+          continue;
+        const a = p.attrs;
+        const signature =
+          (a.class || "") + " " + (a.id || "") + " " + (a["data-testid"] || "");
+        // Rank intact subtrees against the alternative of clipping a landmark.
+        // Only category flags and within-page measurements reach the model.
+        const parent = stats.get(p.parent);
+        z.x = [
+          ...summary(z),
+          ...repeats(z),
+          ...repeats(parent),
+          a.hidden != null,
+          p.tag === "article",
+          p.tag === "main" || a.role === "main",
+          p.tag === "body" || p === root,
+          p.tag === "div",
+          a.itemprop === "articleBody" || a.itemprop === "text",
+          /content|body|text|prose|markdown/i.test(signature),
+          /post|article|story|entry|document|message/i.test(signature),
+          /(?:permalink|primary|detail)/i.test(
+            signature + " " + (p.parent?.attrs.class || ""),
+          ),
+          /related|comments|recommend|suggest|widget|promo|teaser|footer|header|menu/i.test(
+            signature,
+          ),
+          p.context.chromeClassFlags.size,
+          p.context.inAside,
+          p.context.inNav,
+          p.context.inHeader,
+          p.context.inArticle,
+          !!h1 && p.nodeId < h1.nodeId && p.stop >= h1.nodeId,
+          ratio(z.words, parent?.words),
+          ratio(z.count, n),
+          ratio(z.words, total),
+          proseBefore[z.first],
+          proseAfter[n - 1 - z.last],
+          !!headingKey &&
+            headingKey.includes(
+              (intros[z.first] ??= key(blocks[z.first].text.slice(0, 48))),
+            ),
+          !!headingKey && equalKey(blocks[z.first].text, headingKey),
+          parent?.count === z.count,
+          ...doc,
+        ].map(Number);
+        rows.push(z);
+      }
+    return rows;
+  }
   const prefix = [0];
   for (const b of blocks)
     prefix.push(prefix.at(-1) + b.wordCount - b.linkWordCount);
@@ -441,6 +504,6 @@ export function features(html, document = true) {
     roots,
     body,
     doc,
-    ...sources(meta, root, blocks),
+    ...sources(meta, root, blocks, url),
   };
 }

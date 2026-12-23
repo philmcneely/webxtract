@@ -9,7 +9,7 @@ rounds = int(rounds)
 out = Path(out)
 out.mkdir(exist_ok=True)
 pages = [json.loads(l) for l in open(corpus)]
-payload = [json.dumps([x["url"], x["html"]], ensure_ascii=False) + "\n" for x in pages]
+payload = [json.dumps([x["url"], x["html"]], ensure_ascii=True) + "\n" for x in pages]
 for spec in args:
     parts = spec.split("=", 1)
     lib = parts[0]

@@ -1,9 +1,9 @@
 import { features } from "./features.js";
 import * as forests from "./forest.js";
-import { renderDocument } from "../../src/document.js";
+import { renderDocument, spanRange } from "../../src/document.js";
 import { bodyTextOf } from "../../src/selection.js";
 
-export const modelVersion = "webxtract-v10.3-experimental";
+export const modelVersion = "webxtract-v10.4-experimental";
 export class ExtractError extends Error {
   constructor(code, message) {
     super(message);
@@ -19,55 +19,43 @@ function best(rows, score) {
   }
   return top;
 }
-function selection(f, keep, scores) {
-  // Rank whole subtrees for document rendering. A block is atomic only
-  // if suppressing it cannot discard markup or another block's content.
-  // The two estimates use subtree features and probabilistic token mass.
-  // Average them so the ranker can distinguish similarly sized containers.
-  const mass = [0];
-  for (const [i, p] of scores.entries())
-    mass.push(mass.at(-1) + p * f.blocks[i].wordCount);
-  let top = -Infinity,
-    main;
-  for (const c of f.roots) {
-    const overlap = mass[c.last + 1] - mass[c.first];
-    const score =
-      forests.root(c.x) + (2 * overlap) / (mass.at(-1) + c.words || 1);
-    if (score > top) {
-      top = score;
-      main = c.node;
-    }
+function selection(f, selected, notes, isArticle) {
+  const articles = f.root.findAll("article");
+  const landmark = articles.length === 1 ? articles[0] : f.root.find("main");
+  const clip =
+    isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
+  // A complete document needs a container. For article spans the
+  // block models already provide its boundaries, so skip the root forest.
+  if (!clip) {
+    const region = best(
+      f
+        .roots()
+        .filter(
+          ({ node }) =>
+            !node.context.isHidden ||
+            !(
+              node.attrs.role === "tabpanel" ||
+              node.ancestors().some((a) => a.attrs.role === "tabpanel")
+            ),
+        ),
+      forests.root,
+    );
+    return {
+      main:
+        (region?.p >= 0.5 && region.node) ||
+        landmark ||
+        f.root.find("body") ||
+        f.root,
+      bounds: new Set(),
+    };
   }
-  main ||= f.root.find("body") || f.root;
-  const bounds = new Set(),
-    protectedNodes = new Set();
-  for (const b of f.blocks) {
-    for (
-      let n = keep.has(b.blockId) ? b.element : b.element.parent;
-      n && n !== f.root;
-      n = n.parent
-    ) {
-      if (protectedNodes.has(n)) break;
-      protectedNodes.add(n);
-    }
-  }
-  for (const b of f.blocks) {
-    const n = b.element;
-    if (n === main || protectedNodes.has(n)) continue;
-    let rich = false;
-    for (const child of n.iterElements()) {
-      if (
-        /^(?:figcaption|img|picture|video|iframe|svg|math|pre|code|table|figure|sup|audio|canvas)$/.test(
-          child.tag,
-        )
-      ) {
-        rich = true;
-        break;
-      }
-    }
-    if (!rich) bounds.add(n);
-  }
-  return { main, bounds };
+  const main = landmark || f.root.find("body") || f.root;
+  const members = selected.filter((i) => {
+    const n = f.blocks[i].element;
+    return main.nodeId <= n.nodeId && n.nodeId <= main.stop;
+  });
+  const picked = (members.length ? members : selected).map((i) => f.blocks[i]);
+  return spanRange(main, f.root.order, f.root, f.blocks, notes, picked, clip);
 }
 const enc = new TextEncoder();
 export async function extract(html, options = {}) {
@@ -87,7 +75,7 @@ export async function extract(html, options = {}) {
   if (url !== null && typeof url !== "string")
     throw TypeError("url must be a string or null");
   const start = performance.now(),
-    f = features(html, mode === "document");
+    f = features(html, mode === "document", url);
   const p = forests.page(f.doc),
     isArticle = p >= 0.5;
   const enabled = isArticle || mode === "document";
@@ -125,7 +113,6 @@ export async function extract(html, options = {}) {
       selected.reduce((a, i) => a + scores[i], 0) / (selected.length || 1),
   };
   if (mode === "document") {
-    const range = selection(f, new Set(selected), scores);
     // All three outputs use the selected document, regardless of length.
     Object.assign(
       result,
@@ -136,7 +123,8 @@ export async function extract(html, options = {}) {
         f.blocks,
         f.meta,
         f.schema,
-        () => range,
+        (_all, _root, _model, _blocks, notes) =>
+          selection(f, selected, notes, isArticle),
         (model, plain) => plain || model.bodyText,
       ),
     );

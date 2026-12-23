@@ -10,7 +10,7 @@ function float() {
   offset += 4;
   return view.getFloat32(offset - 4, true);
 }
-function read(regress = false) {
+function read() {
   const base = float(),
     count = bytes[offset++];
   const roots = [],
@@ -51,15 +51,16 @@ function read(regress = false) {
       while (index[i] !== 255) i = x[index[i]] <= values[i] ? i + 1 : jump[i];
       s += values[i];
     }
-    return regress ? s : 1 / (1 + Math.exp(-s));
+    return 1 / (1 + Math.exp(-s));
   };
 }
 export const page = read(),
   title = read(),
   author = read(),
   date = read(),
-  root = read(true),
+  root = read(),
   semantic = read(),
-  structure = read();
+  structure = read(),
+  complete = read();
 export const body = (x) => (semantic(x) + structure(x)) / 2;
 if (offset !== bytes.length) throw Error("Invalid v10 models");
