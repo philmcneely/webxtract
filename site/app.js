@@ -245,11 +245,14 @@ const jsonPriority = [
   "description", "wordCount", "bodyConfidence", "bodyText", "markdown", "html",
 ];
 
-function highlightJson(article) {
+function orderedFields(article) {
   // Order the demo only. Keep every field, including nested publisher metadata.
   const { bodyBlockIds, ...fields } = article;
   const first = Object.fromEntries(jsonPriority.map(key => [key, fields[key]]));
-  const json = JSON.stringify({ ...first, ...fields, bodyBlockIds }, null, 2);
+  return { ...first, ...fields, bodyBlockIds };
+}
+
+function highlightField(json) {
   const tokens = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
   const fragment = document.createDocumentFragment();
   let end = 0;
@@ -260,9 +263,7 @@ function highlightJson(article) {
     const span = document.createElement("span");
     span.className = value.startsWith('"') ? (json[end] === ":" ? "json-key" : "json-string")
       : /^[-\d]/.test(value) ? "json-number" : "json-literal";
-    // Only highlight top-level data, not repeated keys inside publisher metadata.
-    if (span.className === "json-key" && json.slice(match.index - 3, match.index) === "\n  "
-        && articleKeys.has(value.slice(1, -1))) {
+    if (match.index === 0 && articleKeys.has(value.slice(1, -1))) {
       span.classList.add("json-primary");
     }
     span.textContent = value;
@@ -274,6 +275,70 @@ function highlightJson(article) {
 
 const sourcePane = source.parentElement;
 const body = reader.querySelector(".wx-body");
+const jumps = $("json-jumps");
+const folds = new ResizeObserver(entries => {
+  // Measure actual wrapped lines, including after a font or viewport change.
+  for (const { target } of entries) {
+    const button = target.previousElementSibling;
+    button.hidden = button.getAttribute("aria-expanded") !== "true"
+      && target.scrollHeight <= target.clientHeight + 1;
+  }
+});
+
+function scrollToField(row) {
+  sourcePane.scrollTop += row.getBoundingClientRect().top - sourcePane.getBoundingClientRect().top;
+}
+
+for (const button of jumps.children) {
+  button.addEventListener("click", () => {
+    const row = source.querySelector('[data-key="' + button.dataset.key + '"]');
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    scrollToField(row);
+  });
+}
+
+function renderJson(article) {
+  const fragment = document.createDocumentFragment();
+  const entries = Object.entries(orderedFields(article)).filter(([, value]) => value !== undefined);
+  fragment.append("{");
+  entries.forEach(([key, value], index) => {
+    const row = document.createElement("span");
+    row.className = "json-field";
+    row.dataset.key = key;
+    row.tabIndex = -1;
+    const content = document.createElement("span");
+    content.className = "json-value";
+    const comma = index === entries.length - 1 ? "" : ",";
+    content.append(highlightField(JSON.stringify(key) + ": " + JSON.stringify(value, null, 2) + comma));
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.hidden = true;
+    function setExpanded(expanded) {
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.title = (expanded ? "Collapse " : "Expand ") + key;
+      toggle.setAttribute("aria-label", toggle.title);
+    }
+    setExpanded(false);
+    toggle.addEventListener("click", () => {
+      const expand = toggle.getAttribute("aria-expanded") !== "true";
+      setExpanded(expand);
+      if (!expand && row.getBoundingClientRect().top < sourcePane.getBoundingClientRect().top) {
+        scrollToField(row);
+      }
+    });
+    row.append(toggle, content);
+    folds.observe(content);
+    fragment.append("\n  ", row);
+  });
+  fragment.append("\n}");
+  source.append(fragment);
+  for (const button of jumps.children) {
+    button.disabled = article[button.dataset.key] === undefined;
+  }
+}
+
 let scrollMap;
 const mirrored = new Map();
 
@@ -374,6 +439,8 @@ function renderView(view) {
   const { article, url } = output;
   const preview = view === "preview";
   const json = view === "json";
+  jumps.hidden = !json;
+  folds.disconnect();
   result.querySelector(".wx-source").hidden = preview;
   result.querySelector(".wx-preview").hidden = json;
   result.querySelector(".wx-preview .wx-caption").hidden = preview;
@@ -381,7 +448,7 @@ function renderView(view) {
   source.replaceChildren();
   if (!preview) {
     $("source-label").textContent = json ? "JSON" : view === "html" ? "HTML source" : "Markdown source";
-    if (json) source.append(highlightJson(article));
+    if (json) renderJson(article);
     else source.textContent = article[view] || "";
     sourcePane.scrollTop = 0;
   }
@@ -403,7 +470,10 @@ for (const button of views) {
 }
 copy.addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(source.textContent);
+    const text = result.dataset.view === "json"
+      ? JSON.stringify(orderedFields(output.article), null, 2)
+      : source.textContent;
+    await navigator.clipboard.writeText(text);
     copy.textContent = "Copied";
   } catch {
     copy.textContent = "Copy failed";

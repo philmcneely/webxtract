@@ -597,6 +597,24 @@ button, input, textarea {
   text-decoration: underline;
 }
 
+#demo #json-jumps {
+  display: flex;
+  margin-right: auto;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--rule);
+}
+
+#demo #json-jumps button {
+  min-height: 24px;
+  padding-inline: 8px;
+  color: var(--accent);
+  border-radius: 4px;
+}
+
+#demo #json-jumps button:hover { background: var(--accent-soft); }
+#demo #json-jumps button:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+
 #demo article,
 #demo .wx-source pre {
   flex: 1;
@@ -609,7 +627,8 @@ button, input, textarea {
 }
 
 #demo .wx-source pre {
-  padding: 18px 22px;
+  --source-padding: 18px;
+  padding: var(--source-padding) 22px;
   white-space: pre-wrap;
   font: 13px/1.7 var(--mono);
   tab-size: 2;
@@ -622,6 +641,49 @@ button, input, textarea {
 .json-string { color: #156343; }
 .json-number { color: #1657a1; }
 .json-literal { color: #b23d1e; }
+
+#demo [data-view=json] #demo-source { white-space: normal; }
+.json-field {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  align-items: start;
+}
+.json-field:focus {
+  outline: none;
+  background: var(--accent-soft);
+  box-shadow: -3px 0 var(--accent);
+}
+.json-value {
+  grid-column: 2;
+  white-space: pre-wrap;
+}
+.json-field button[aria-expanded=false] + .json-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+#demo .json-field button {
+  width: 24px;
+  height: 1lh;
+  justify-self: end;
+  color: var(--accent);
+  border-radius: 4px;
+}
+#demo .json-field button[aria-expanded=true] {
+  position: sticky;
+  top: calc(-1 * var(--source-padding));
+}
+#demo .json-field button:hover { background: var(--accent-soft); }
+.json-field button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.json-field button[aria-expanded=true]::before { transform: rotate(45deg); }
 
 #demo article {
   padding: 23px 24px 36px;
@@ -696,6 +758,8 @@ button, input, textarea {
 }
 
 @container (max-width: 600px) {
+  #demo #json-jumps { margin-left: 0; padding-left: 3px; }
+  #demo #json-jumps button { padding-inline: 4px; }
   #demo .wx-start { padding-block: 16px; }
   #demo .wx-examples { gap: 4px 14px; }
   #demo .wx-field { gap: 7px; padding-left: 10px; }

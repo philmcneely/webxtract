@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=a8ca2d5e" />
+  <link rel="stylesheet" href="./style.css?v=7fae4962" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -126,6 +126,12 @@
           <div class="wx-source" hidden>
             <div class="wx-caption">
               <span id="source-label"></span>
+              <div id="json-jumps" role="group" aria-label="Jump to JSON field" hidden>
+                <button type="button" data-key="title">Title</button>
+                <button type="button" data-key="authors">Author</button>
+                <button type="button" data-key="publishedAt">Date</button>
+                <button type="button" data-key="bodyText">Body</button>
+              </div>
               <button type="button" id="copy-output">Copy</button>
             </div>
             <pre tabindex="0" aria-labelledby="source-label"><code id="demo-source"></code></pre>
@@ -288,6 +294,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=46a54bd4"></script>
+  <script type="module" src="./app.js?v=05842dfa"></script>
 </body>
 </html>
