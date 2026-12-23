@@ -1,7 +1,7 @@
-import { extract } from "./webxtract.browser.mjs";
+import { extract } from "./webxtract.browser.mjs?v=2c56531a";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
-import sampleHtml from "./samples/articles.mjs";
+import sampleHtml from "./samples/articles.mjs?v=d103e1d5";
 
 const $ = (id) => document.getElementById(id);
 
