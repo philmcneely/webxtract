@@ -1,3 +1,4 @@
+import { outputFormats } from "../../src/formats.js";
 import { features } from "./features.js";
 import * as forests from "./forest.js";
 import { renderDocument, spanRange } from "../../src/document.js";
@@ -69,16 +70,15 @@ export async function extract(html, options = {}) {
     throw new ExtractError("inputTooLarge", "HTML exceeds 10 MB");
   if (!/<[a-zA-Z][^>]*>/u.test(html))
     throw new ExtractError("parseError", "HTML has no usable DOM elements");
-  const { mode = "text", url = null } = options ?? {};
-  if (mode !== "rich" && mode !== "text")
-    throw TypeError("Expected mode text or rich");
+  const { url = null } = options ?? {};
+  const formats = outputFormats(options);
   if (url !== null && typeof url !== "string")
     throw TypeError("url must be a string or null");
   const start = performance.now(),
-    f = features(html, mode === "rich", url);
+    f = features(html, formats.rich, url);
   const p = forests.page(f.doc),
     isArticle = p >= 0.5;
-  const enabled = isArticle || mode === "rich";
+  const enabled = isArticle || formats.rich;
   const title = enabled && best(f.title, forests.title),
     date = enabled && best(f.date, forests.date);
   const names = enabled
@@ -112,8 +112,8 @@ export async function extract(html, options = {}) {
     bodyConfidence:
       selected.reduce((a, i) => a + scores[i], 0) / (selected.length || 1),
   };
-  if (mode === "rich") {
-    // All three outputs use the selected document, regardless of length.
+  if (formats.rich) {
+    // Preserve the text fallback until metadata and rendering are complete.
     Object.assign(
       result,
       renderDocument(
@@ -126,8 +126,10 @@ export async function extract(html, options = {}) {
         (_all, _root, _model, _blocks, notes) =>
           selection(f, selected, notes, isArticle),
         (model, plain) => plain || model.bodyText,
+        formats,
       ),
     );
+    if (!formats.text) delete result.bodyText;
     result.parseTime = Math.round(performance.now() - start);
   }
   return result;

@@ -42,7 +42,11 @@ export async function extract(html, options = {}) {
   }
   return {
     modelVersion,
-    ...extractWithBundle(html, model, { url, mode: options?.mode }),
+    ...extractWithBundle(html, model, {
+      url,
+      formats: options?.formats,
+      mode: options?.mode,
+    }),
   };
 }
 

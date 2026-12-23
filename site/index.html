@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Webxtract | Extract article text and Markdown from HTML in 94 KB gzipped</title>
-  <meta name="description" content="Extract article text and Markdown from HTML in 94 KB gzipped. Extracts title, authors, publication date, and article body from HTML in 4.23 ms median in text mode using a streaming tokenizer and quantized tree models." />
+  <meta name="description" content="Extract article text and Markdown from HTML in 94 KB gzipped. Extracts title, authors, publication date, and article body from HTML in 5.49 ms median with text output using a streaming tokenizer and quantized tree models." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -54,9 +54,9 @@
         <em>Have a difficult HTML dataset you want to share? Reach out to me on x <a href="https://x.com/taehkimmm" target="_blank" rel="noreferrer">@taehkimmm</a>.</em>
       </div>
       <p class="subtitle">
-        I trained a small model that extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in 4.23&nbsp;ms median in text mode using a <a class="dotted-link" href="#how-it-works">streaming tokenizer and quantized tree models</a>.
+        I trained a small model that extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in 5.49&nbsp;ms median with text output using a <a class="dotted-link" href="#how-it-works">streaming tokenizer and quantized tree models</a>.
       </p>
-      <p class="subtitle">Choose text for article indexing or try experimental rich mode for Markdown, cleaned HTML and structured media.</p>
+      <p class="subtitle">Get plain text by default. Request Markdown, cleaned HTML or both to include structured media. Rich extraction is experimental.</p>
       <p class="subtitle subtitle-secondary">
         Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
       </p>
@@ -116,10 +116,15 @@
             <span class="wx-time" title="Local extraction time, excluding download">Loading example…</span>
           </span>
           <a class="wx-original" target="_blank" rel="noopener noreferrer" hidden>Original URL <span aria-hidden="true">↗</span></a>
-          <label>Mode
-            <select id="demo-mode">
+          <label>Formats
+            <select id="demo-formats">
               <option value="text">Text</option>
-              <option value="rich">Rich (experimental)</option>
+              <option value="markdown">Markdown</option>
+              <option value="html">HTML</option>
+              <option value="text,markdown">Text + Markdown</option>
+              <option value="text,html">Text + HTML</option>
+              <option value="markdown,html">Markdown + HTML</option>
+              <option value="text,markdown,html">All three</option>
             </select>
           </label>
           <label>View
@@ -149,19 +154,28 @@
       <div class="code-box-head">
         <div class="lang-tabs" role="tablist" aria-label="Language">
           <button class="lang-tab active" data-lang="js" role="tab" aria-selected="true">JavaScript</button>
-          <button class="lang-tab" data-lang="py" role="tab" aria-selected="false">Python</button>
+          <button class="lang-tab" data-lang="py" role="tab" aria-selected="false">Python (unreleased)</button>
         </div>
         <button class="btn-ghost" id="copy-code">copy</button>
       </div>
       <pre class="api-code" id="api-code-js"><code><span class="sk">import</span> { extract } <span class="sk">from</span> <span class="ss">'webxtract'</span>
 
+<span class="sc">// Simple · defaults to ['text']</span>
 <span class="sk">const</span> article = <span class="sk">await</span> <span class="sf">extract</span>(html, { url })
-<span class="sc">// Default text mode</span>
-console.log(article.title, article.authors, article.publishedAt, article.bodyText)
+console.log(article.title, article.authors, article.publishedAt)
+console.log(article.isArticle, article.bodyText, article.bodyConfidence)
 
-<span class="sc">// Experimental rich mode</span>
-<span class="sk">const</span> page = <span class="sk">await</span> <span class="sf">extract</span>(html, { url, mode: <span class="ss">'rich'</span> })
-console.log(page.markdown, page.html, page.images)</code></pre>
+<span class="sc">// v0.0.5+ · Markdown only, with metadata and media</span>
+<span class="sk">const</span> post = <span class="sk">await</span> <span class="sf">extract</span>(html, { url, formats: [<span class="ss">'markdown'</span>] })
+console.log(post.markdown, post.images, post.wordCount)
+
+<span class="sc">// Rich · all three formats</span>
+<span class="sk">const</span> page = <span class="sk">await</span> <span class="sf">extract</span>(html, {
+  url, formats: [<span class="ss">'text'</span>, <span class="ss">'markdown'</span>, <span class="ss">'html'</span>]
+})
+console.log(page.bodyText, page.markdown, page.html)
+console.log(page.images, page.embeds, page.codeBlocks, page.footnotes)
+console.log(page.equations, page.charts, page.description, page.language)</code></pre>
       <pre class="api-code" id="api-code-py" hidden><code><span class="sk">from</span> webxtract <span class="sk">import</span> extract
 
 article = <span class="sf">extract</span>(html, url=<span class="ss">"https://example.org/blog/batched-writes"</span>)
@@ -197,7 +211,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="speed-grid"></div>
         <figcaption class="chart-note">
-          Warmed, offline extraction from raw HTML on the same 710 pages. Includes parsing and excludes download. Each parser ran in a separate process. Timing varies with hardware and workload.
+          Webxtract v0.0.4 timings for text and all three formats. Warmed, offline extraction from raw HTML on the same 710 pages. Includes parsing and excludes download. Each parser ran in a separate process. Timing varies with hardware and workload. <a href="https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md">v0.0.5 results by format</a>
         </figcaption>
       </figure>
 
@@ -212,7 +226,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          Minified JavaScript with gzip level 9, excluding the browser DOM. Both modes share one 93,775-byte browser bundle. The Node bundle is 92,187 bytes. Python and native libraries are excluded.
+          Minified JavaScript with gzip level 9, excluding the browser DOM. All formats share one 94,079-byte browser bundle. The Node bundle is 92,424 bytes. Python and native libraries are excluded.
         </figcaption>
       </figure>
     </section>
@@ -223,7 +237,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <h2>How it works</h2>
       </div>
       <p class="how-intro">
-        Webxtract v0.0.4 uses the v10.4 checkpoint. It scores candidates locally with quantized decision trees.
+        Webxtract v0.0.5 scores candidates locally with quantized decision trees.
       </p>
       <ol class="how-steps">
         <li>Webxtract splits raw HTML into small blocks of text, like headings, paragraphs, and links.</li>

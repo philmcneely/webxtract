@@ -119,7 +119,7 @@ for (const file of files) {
   if (!expected) throw Error("Invalid expected Markdown for " + file);
   const words = tokens(plain(expected));
   const article = await extract(html, { url });
-  const options = { url, mode: "rich" };
+  const options = { url, formats: ["text", "markdown", "html"] };
   const result = await extract(html, options);
   const { parseTime, ...nodeFields } = result;
   const { parseTime: browserTime, ...browserFields } = await browser.extract(

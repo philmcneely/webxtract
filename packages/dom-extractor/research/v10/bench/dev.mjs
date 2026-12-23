@@ -10,7 +10,7 @@ const quantile = (x, q) =>
   x.slice().sort((a, b) => a - b)[Math.floor((x.length - 1) * q)];
 const print = (x) =>
   [0.5, 0.9, 0.95].map((q) => quantile(x, q).toFixed(2)).join(" ");
-for (const mode of ["text", "rich"]) {
+for (const formats of [["text"], ["markdown"], ["html"], ["text", "markdown", "html"]]) {
   const timers = builds.map(() => pages.map(() => []));
   const rejected = builds.map(() => 0);
   for (let r = 0; r < +rounds; r++) {
@@ -18,7 +18,7 @@ for (const mode of ["text", "rich"]) {
       const i =
         (pages.length + (r % 2 ? pages.length - 1 - j : j)) % pages.length;
       const { html, url } = pages[i],
-        opts = { url, mode };
+        opts = { url, formats };
       let base;
       for (let k = 0; k < builds.length; k++) {
         const b = (k + r + i) % builds.length;
@@ -42,7 +42,7 @@ for (const mode of ["text", "rich"]) {
           ) {
             console.log(
               "diff",
-              mode,
+              formats,
               i,
               Object.keys({ ...base, ...value }).filter(
                 (f) => JSON.stringify(value[f]) !== JSON.stringify(base[f]),
@@ -56,7 +56,7 @@ for (const mode of ["text", "rich"]) {
   }
   timers.forEach((rows, j) =>
     console.log(
-      mode,
+      formats,
       files[j],
       pages.length,
       rejected[j],

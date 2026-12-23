@@ -12,11 +12,11 @@ const builds = await Promise.all(
 let count = 0;
 async function check(html, url) {
   count++;
-  for (const mode of ["text", "rich"]) {
+  for (const formats of [["text"], ["markdown"], ["html"], ["text", "markdown", "html"]]) {
     const values = [];
     for (const { extract } of builds) {
       const { modelVersion, parseTime, ...result } = await extract(html, {
-        mode,
+        formats,
         url,
       });
       values.push(result);
@@ -27,7 +27,7 @@ async function check(html, url) {
           (k) => !isDeepStrictEqual(values[0][k], value[k]),
         );
         throw Error(
-          "Mismatch at " + count + " in " + mode + ": " + keys.join(", "),
+          "Mismatch at " + count + " in " + formats + ": " + keys.join(", "),
         );
       }
     }

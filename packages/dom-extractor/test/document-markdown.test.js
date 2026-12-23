@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { extract } from "../dist/index.js";
 
 const read = (html, url = "https://example.org/article") =>
-  extract(html, { mode: "rich", url });
+  extract(html, { formats: ["text", "markdown", "html"], url });
 
 test("note attachments belong only to the selected note and retain captions", async () => {
   const note = (s) =>

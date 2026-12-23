@@ -6,7 +6,7 @@ This checkpoint powers the JavaScript package starting with 0.0.4. See [BENCHMAR
 
 - Seven new histogram gradient boosting classifiers share the original page detector. The title and date models compare evidence from metadata, headings, microdata and the URL path. The byline model also considers profile and contact links, publisher identity and visible credits. Neither hostnames nor raw class names are tree inputs.
 - Two block classifiers vote on article membership. One learns from overlap with publisher text. The other learns from v9 block selections on training pages. A separate classifier learns when v9 considers a page a non-article. It acts as a signal to preserve a complete region. These are imperfect training labels, and the student can inherit mistakes.
-- For an article, rich mode confines the predicted span to a single article or main landmark when it contains selected blocks. It reuses the renderer’s existing preservation of adjacent media and note definitions. Otherwise it ranks whole regions and falls back to HTML landmarks. Inactive tabs cannot become roots. The root features and forest run only on the latter path.
+- For an article, rich extraction confines the predicted span to a single article or main landmark when it contains selected blocks. It reuses the renderer’s existing preservation of adjacent media and note definitions. Otherwise it ranks whole regions and falls back to HTML landmarks. Inactive tabs cannot become roots. The root features and forest run only on the latter path.
 - Candidate generation, HTML cleanup, formatting, and some routing decisions still use handwritten logic. The v10 build omits the old site selector list and length-ratio projection. The earlier v9 implementation kept both.
 
 ## Runtime
@@ -14,7 +14,7 @@ This checkpoint powers the JavaScript package starting with 0.0.4. See [BENCHMAR
 - The parser records nodes in preorder and closes each subtree's range in one backward pass. A skipped subtree advances the iterator to the end of that range. Detached fragments still use the stack iterator.
 - During the build, Acorn identifies the text and quoted-attribute cases in htmlparser2's tokenizer. A delimiter scan skips runs that cannot trigger a state change. The tokenizer still handles each delimiter, entity, comment and special element.
 - Each forest's split indices determine which features must be computed. The two block models share the union of their inputs. The build densely renumbers block and document-root slots and writes the corresponding split indices. This optimization leaves the fitted checkpoint unchanged.
-- Text mode avoids ranking document roots. Rich mode reuses the parsed tree, indexes candidate note links and stops walking ancestors already marked for retention.
+- Text alone avoids ranking document roots. Rich extraction reuses the parsed tree, indexes candidate note links and stops walking ancestors already marked for retention.
 - The entity table is stored by replacement string. The build checks 2,231 HTML5 names against the pinned decoder. Loading reconstructs the trie once. Node uses Brotli and modern browsers use a deflate stream. Both entries include the parser, renderer and weights.
 
 ## Build
@@ -35,7 +35,7 @@ The last command redirects the package's extraction imports to the experimental 
 ```js
 import { extract } from "./research/v10/build/node.mjs";
 const article = await extract(html, { url });
-const doc = await extract(html, { url, mode: "rich" });
+const doc = await extract(html, { url, formats: ["text", "markdown", "html"] });
 ```
 
 The browser entry is `browser.mjs` and requires top-level await and DecompressionStream. The optional Node worker adapter imports the same Node entry. The release number and elapsed time are the only fields excluded from differential checks.
@@ -95,7 +95,7 @@ To score the development fixtures, point `DEFUDDLE` to a checkout of kepano/defu
 ```sh
 node "$b/fixtures.mjs" "$DEFUDDLE" > fixtures.jsonl
 WARMUP=12 python3 "$b/time_all.py" fixtures.jsonl fixture-results 1 \
-  "final=rich:$d/build/node.mjs" "previous=document:$BASELINE" \
+  "final=text,markdown,html:$d/build/node.mjs" "previous=document:$BASELINE" \
   defuddle
 node "$b/score.mjs" fixtures.jsonl fixture-results
 ```

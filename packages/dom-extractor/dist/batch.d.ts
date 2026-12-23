@@ -1,8 +1,11 @@
-import type { ExtractionResult, RichResult, ExtractOptions } from "./index.js";
+import type { ExtractionResult, FormattedResult, Formats } from "./index.js";
 
 type Pages = ReadonlyArray<{ html: string; url?: string | null }>;
-type Options = { workers?: number; mode?: ExtractOptions["mode"] };
+type Options = { workers?: number };
 type Results<T> = Promise<Array<{ result: T } | { error: string }>>;
 
-export function extractMany(pages: Pages, options: Options & { mode: "rich" }): Results<RichResult>;
-export function extractMany(pages: Pages, options?: Options): Results<ExtractionResult>;
+export function extractMany<const F extends Formats>(
+  pages: Pages, options: Options & { formats: F },
+): Results<FormattedResult<F>>;
+export function extractMany(pages: Pages, options?: Options & { formats?: never }): Results<ExtractionResult>;
+export function extractMany(pages: Pages, options: Options & { formats?: Formats }): Results<FormattedResult<Formats>>;

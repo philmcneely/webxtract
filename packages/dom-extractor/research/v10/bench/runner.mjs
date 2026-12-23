@@ -8,7 +8,11 @@ globalThis.fetch = Socket.prototype.connect = () => {
 let run, format;
 if (lib === "wx") {
   const { extract } = await import(resolve(file));
-  run = (html, url) => extract(html, { url, mode });
+  // Historical checkpoints use the old mode option.
+  const options = ["article", "document"].includes(mode)
+    ? { mode }
+    : { formats: mode.split(",") };
+  run = (html, url) => extract(html, { url, ...options });
   format = (x) => [
     x.title,
     x.authors,

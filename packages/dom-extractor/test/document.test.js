@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extract, extractMany } from "../dist/index.js";
 
-const options = { mode: "rich", url: "https://example.org/post/" };
+const options = { formats: ["text", "markdown", "html"], url: "https://example.org/post/" };
 
 test("best effort keeps the non-article label and the default contract", async () => {
   const html = "<main><p>A very small update.</p></main>";

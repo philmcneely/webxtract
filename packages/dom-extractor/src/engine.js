@@ -1,4 +1,5 @@
 import { documentByline } from "./document-byline.js";
+import {outputFormats} from "./formats.js";
 import {documentContent} from "./document.js";
 import { trimPage } from "./prune.js";
 import {
@@ -26,13 +27,11 @@ function round4(v) {
 }
 
 export function extractWithBundle(html, bundle, options = {}) {
-  if (options.mode !== undefined && options.mode !== "rich" && options.mode !== "text") {
-    throw new TypeError("mode must be 'text' or 'rich'");
-  }
-  const schema = options.mode === "rich" ? [] : null;
+  const formats = outputFormats(options);
+  const schema = formats.rich ? [] : null;
   const start = schema ? performance.now() : 0;
   const url = options?.url ?? null;
-  const root = parseHtml(trimPage(html, options.mode === "rich"));
+  const root = parseHtml(trimPage(html, formats.rich));
   const blocks = extractBlocks(root);
   // Estimate prose length for scripts that typically omit word separators.
   let segmenter;
@@ -83,7 +82,7 @@ export function extractWithBundle(html, bundle, options = {}) {
         (v, i) => v.tag === "p" && v.wordCount >= 20 && base[i] > 0.8,
       ).length >= 10);
 
-  if (!isArticle && options.mode !== "rich") {
+  if (!isArticle && !formats.rich) {
     const negConf = round4(1 - isArticleProb);
     const out = {
       isArticle: false,
@@ -386,7 +385,8 @@ export function extractWithBundle(html, bundle, options = {}) {
     out.trace = { blocks: traced, fieldBlocks };
   }
   if (schema) {
-    Object.assign(out, documentContent(root, url, out, blocks, meta, schema));
+    Object.assign(out, documentContent(root, url, out, blocks, meta, schema, formats));
+    if (!formats.text) delete out.bodyText;
     out.parseTime = Math.round(performance.now() - start);
   }
   return out;

@@ -256,7 +256,7 @@ export function documentTable(n, render, records) {
       (caption.md ? block(norm(caption.md)) : "") + block(md.join("\n")),
     ),
   );
-  records.push({ source: value.md, caption: caption.md, matrix });
+  records?.push({ source: value.md, caption: caption.md, matrix });
   return pair(block(value.plain), block(value.md));
 }
 

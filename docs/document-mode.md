@@ -1,13 +1,13 @@
-# Experimental rich mode
+# Experimental rich extraction
 
-Use this mode for offline extraction of short pages, documentation, discussion threads and full articles in Node or a browser. Available in webxtract 0.0.4 for JavaScript.
+Request Markdown or HTML for offline extraction of short pages, documentation, discussion threads and full articles in Node or a browser. These examples use webxtract 0.0.5 for JavaScript.
 
 ```js
 import { extract } from 'webxtract'
 
 const doc = await extract(
   '<article><p>Plot $x^2$.</p><img src="/curve.svg" alt="Curve"></article>',
-  { mode: 'rich', url: 'https://example.org/post' }
+  { formats: ['text', 'markdown', 'html'], url: 'https://example.org/post' }
 )
 ```
 
@@ -29,11 +29,11 @@ Selected fields from the built Node bundle
 }
 ```
 
-Use `extract(html, { url })` to keep the existing behavior for article indexing. Use `mode: 'rich'` to get best-effort content even when `isArticle` is false. This works with the main module's `extractMany(htmls, options)` too. The Node worker pool also accepts both modes. The URL resolves relative links. The caller supplies HTML.
+Use `extract(html, { url })` to keep the existing behavior for article indexing. Use `formats: ['markdown']` or `formats: ['html']` to get best-effort content even when `isArticle` is false. This works with the main module's `extractMany(htmls, options)` too. The Node worker pool also accepts the same formats. The URL resolves relative links. The caller supplies HTML.
 
 ## How it works
 
-Both modes use the existing streaming parser, decision trees and weights. Experimental rich mode keeps more input, including asides with footnote definitions and scripts containing TeX. It uses the model's selected paragraphs to set boundaries when enough prose is present. Short fragments and specialized layouts can use a structural root instead. Rich mode renders all three formats from the selected region. The HTML fragment is built from the selected Markdown, semantic tables, restricted diagrams and structured footnotes, with a restricted set of elements and attributes. Discussion handlers assemble messages in source order.
+All formats use the existing streaming parser, decision trees and weights. Experimental rich extraction keeps more input, including asides with footnote definitions and scripts containing TeX. It uses the model's selected paragraphs to set boundaries when enough prose is present. Short fragments and specialized layouts can use a structural root instead. Only requested body fields are returned. Rich extraction derives plain text for word counts and uses Markdown internally to construct HTML. It skips HTML rendering when HTML is omitted. The HTML fragment is built from the selected Markdown, semantic tables, restricted diagrams and structured footnotes, with a restricted set of elements and attributes. Discussion handlers assemble messages in source order.
 
 `isArticleConfidence` refers to the predicted class. `bodyBlockIds` and `bodyConfidence` describe the original model selection. Additional content such as resolved footnotes can appear outside those blocks.
 
@@ -55,13 +55,13 @@ Both modes use the existing streaming parser, decision trees and weights. Experi
 
 The result shares field names with Defuddle. Values, handling of missing data and the meaning of `extractorType` can differ. Defuddle's optional debugging, profiling and variable features are outside this API.
 
-In rich mode, names can include a publisher-provided handle or alternate spelling. The extractor can recover a uniquely corroborated candidate below the usual individual threshold. The returned confidence for that name remains the original model score.
+In rich extraction, names can include a publisher-provided handle or alternate spelling. The extractor can recover a uniquely corroborated candidate below the usual individual threshold. The returned confidence for that name remains the original model score.
 
 Treat page output as untrusted when rendering. Apply your application's HTML policy, including any restrictions on remote images. The extractor does not execute page scripts or fetch media. It can recover some streamed HTML already in the input. It cannot see content available only after client-side requests.
 
 ## Reading charts and tables
 
-Use the body for the active chart view. Read `doc.charts` if you also need alternate panels included in the source. Each point is the original label string. The extractor does not estimate values from pixel positions, run scripts or open tooltips. When prose selection skips a pricing grid, rich mode also looks for comparison tables in linked offer panels. The HTML projection preserves table headers, cell spans and captions. When a table uses a decorative symbol paired with a screen-reader label, the label supplies the cell value. Ordinary numeric cells and unlabelled dashes stay intact.
+Use the body for the active chart view. Read `doc.charts` if you also need alternate panels included in the source. Each point is the original label string. The extractor does not estimate values from pixel positions, run scripts or open tooltips. When prose selection skips a pricing grid, rich extraction also looks for comparison tables in linked offer panels. The HTML projection preserves table headers, cell spans and captions. When a table uses a decorative symbol paired with a screen-reader label, the label supplies the cell value. Ordinary numeric cells and unlabelled dashes stay intact.
 
 ## Diagrams, equations and replies
 

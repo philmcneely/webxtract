@@ -6,7 +6,7 @@ import { documentByline } from "../src/document-byline.js";
 import { parseHtml } from "../src/html-tree.js";
 
 const read = (html) =>
-  extract(html, { mode: "rich", url: "https://example.org/story" });
+  extract(html, { formats: ["text", "markdown", "html"], url: "https://example.org/story" });
 const dom = (html) =>
   parseHTML("<html><body>" + html + "</body></html>").document;
 

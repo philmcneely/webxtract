@@ -20,11 +20,11 @@ for (const f of process.argv.slice(2)) {
   for await (const l of lines(f)) {
     const { html, url } = JSON.parse(l);
     const { parseTime: a, ...x } = await node.extract(html, {
-      mode: "rich",
+      formats: ["text", "markdown", "html"],
       url,
     });
     const { parseTime: b, ...y } = await browser.extract(html, {
-      mode: "rich",
+      formats: ["text", "markdown", "html"],
       url,
     });
     assert.deepEqual(x, y);

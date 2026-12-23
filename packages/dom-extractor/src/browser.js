@@ -42,6 +42,7 @@ export async function extract(html, options = {}) {
     ...extractWithBundle(html, model, {
       url: options?.url ?? null,
       trace: Boolean(options?.trace),
+      formats: options?.formats,
       mode: options?.mode,
     }),
   };

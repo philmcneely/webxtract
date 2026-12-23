@@ -14,7 +14,7 @@ else
     set --
 fi
 python3 "$b/time_all.py" "$corpus" "$out" "${ROUNDS:-3}" \
-    "candidate=text:$d/build/node.mjs" "document=rich:$d/build/node.mjs" \
+    "candidate=text:$d/build/node.mjs" "document=text,markdown,html:$d/build/node.mjs" \
     "baseline=article:$baseline" "previous=document:$baseline" \
     "$@" fire local linkedom defuddle extractus traf paper jsdom
 TZ=UTC node "$b/score.mjs" "$corpus" "$out"

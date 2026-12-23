@@ -4,7 +4,7 @@ import sampleHtml from "./samples/articles.mjs";
 const $ = (id) => document.getElementById(id);
 
 const rows = [
-  {"name": "Webxtract · rich", "tip": "Adds Markdown and cleaned HTML, preserving images and code blocks.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
+  {"name": "Webxtract · rich", "tip": "All three formats together, including images and code blocks.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
   {"name": "Webxtract · text", "tip": "Extracts plain text, title, authors, and publication date.", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95.0, "body": 90.85, "p50": 4.23, "p90": 10.99, "p95": 14.67},
   {"name": "Firecrawl HTML(Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 2.97, "p90": 7.64, "p95": 10.38},
   {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.77, "p90": 28.43, "p95": 38.05},
@@ -22,7 +22,7 @@ const speed = ["p50", "p90", "p95"].map(key => ({
   ticks: ["1 ms", "10 ms", "100 ms", "1 s"],
 }));
 const sizes = [
-  { name: "Webxtract", featured: true, kb: 93.775 },
+  { name: "Webxtract", featured: true, kb: 94.079 },
   { name: "Readability", kb: 11.473 },
   { name: "Defuddle full", kb: 224.324 },
 ];
@@ -145,7 +145,7 @@ const examples = [...demo.querySelectorAll("[data-url]")];
 const notice = demo.querySelector(".wx-alert");
 const statusText = demo.querySelector(".wx-time");
 const check = demo.querySelector(".wx-status svg");
-const mode = $("demo-mode");
+const formatSelect = $("demo-formats");
 const view = $("demo-view");
 let output, loaded;
 const result = demo.querySelector(".wx-result");
@@ -191,8 +191,10 @@ function renderArticle(article) {
   demo.querySelector("h2").textContent = title || "Untitled";
   demo.querySelector(".wx-author").textContent = authors?.join(", ") || "No byline";
   demo.querySelector(".wx-date").textContent = formatDate(publishedAt);
+  const body = demo.querySelector(".wx-body");
+  body.hidden = body.previousElementSibling.hidden = !("bodyText" in article);
   const paragraphs = (bodyText || "No article text found.").split(/\n{2,}/).filter(Boolean);
-  demo.querySelector(".wx-body").replaceChildren(...paragraphs.map((text) => {
+  body.replaceChildren(...paragraphs.map((text) => {
     const p = document.createElement("p");
     p.textContent = text;
     return p;
@@ -248,14 +250,15 @@ async function runDemo(example, warmUp = false) {
     if (signal.aborted) return;
     loaded = { raw, url, html };
     statusText.textContent = "Extracting…";
+    const formats = formatSelect.value.split(",");
     // Preserve the demo's steady-state timing on first load.
-    if (warmUp) await extract(html, { url, mode: mode.value });
+    if (warmUp) await extract(html, { url, formats });
     if (signal.aborted) return;
     const start = performance.now();
-    const article = await extract(html, { url, mode: mode.value });
+    const article = await extract(html, { url, formats });
     const ms = performance.now() - start;
     if (signal.aborted) return;
-    if (!article.isArticle && !article.bodyText) {
+    if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
     renderArticle(article);
@@ -312,12 +315,12 @@ for (const example of examples) {
   example.addEventListener("click", () => runDemo(example));
 }
 view.addEventListener("change", renderView);
-mode.addEventListener("change", () => {
-  const rich = mode.value === "rich";
+formatSelect.addEventListener("change", () => {
+  const formats = formatSelect.value.split(",");
   for (const option of view.options) {
-    if (["markdown", "html"].includes(option.value)) option.disabled = !rich;
+    if (["markdown", "html"].includes(option.value)) option.disabled = !formats.includes(option.value);
   }
-  view.value = rich ? "markdown" : "fields";
+  view.value = formats.find((format) => format !== "text") || "fields";
   if (input.value.trim()) runDemo();
 });
 

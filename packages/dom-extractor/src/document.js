@@ -490,13 +490,13 @@ function projectArticle(model, plain, main, thread, cleanedStructure, equations,
   return bodyText;
 }
 
-export function documentContent(root, url, model, blocks, meta, schema) {
-  return renderDocument(root, url, model, blocks, meta, schema, selectArticle, projectArticle);
+export function documentContent(root, url, model, blocks, meta, schema, formats) {
+  return renderDocument(root, url, model, blocks, meta, schema, selectArticle, projectArticle, formats);
 }
 
 // Both engines render the same tree. Selection and projection are provided
 // separately so an alternate engine need not ship the v9 selection policy.
-export function renderDocument(root, url, model, blocks, meta, schema, select, project) {
+export function renderDocument(root, url, model, blocks, meta, schema, select, project, formats) {
   // The article pipeline strips asides and scripts for speed. Here we also
   // need off-page notes, math sources and alternate image URLs.
   const all = root.order;
@@ -514,7 +514,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
   }
   const { main, bounds } = select(all, root, model, blocks, notes);
   const longform = main.attrs["data-testid"] === "twitterArticleRichTextView";
-  const records = [];
+  const records = formats.html ? [] : null;
   const chartByNode = new Map();
   for (const n of root.findAll("svg")) {
     if (
@@ -1161,7 +1161,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       ) {
         const diagram = staticDiagram(n);
         if (diagram) {
-          records.push(diagram);
+          records?.push(diagram);
           return pair(block(result.plain), block(diagram.source));
         }
       }
@@ -1673,7 +1673,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
   }
   const image = fields.image || images[0]?.src || null;
   const bodyText = project(model, plain, main, thread, cleanedStructure, equations, codeBlocks, footnotes);
-  return {
+  const result = {
     ...fields,
     ...countWords(bodyText),
     extractorType: thread
@@ -1684,7 +1684,17 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
           ? "article"
           : "document",
     bodyText,
-    html: documentHtml(
+    image,
+    images,
+    embeds,
+    charts: [...chartByNode.values()],
+    equations,
+    codeBlocks,
+    footnotes,
+  };
+  // HTML uses the shared Markdown representation, before code previews.
+  if (formats.html) {
+    result.html = documentHtml(
       thread?.linked
         ? cleaned(pair("", thread.linked)).md
         : footnotes.length
@@ -1694,16 +1704,12 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       embeds,
       base,
       records,
-    ),
-    markdown:
+    );
+  }
+  if (formats.markdown) {
+    result.markdown =
       (codeBlocks.length ? codePreview(md, codeBlocks) : md) ||
-      escape(model.bodyText || ""),
-    image,
-    images,
-    embeds,
-    charts: [...chartByNode.values()],
-    equations,
-    codeBlocks,
-    footnotes,
-  };
+      escape(model.bodyText || "");
+  }
+  return result;
 }

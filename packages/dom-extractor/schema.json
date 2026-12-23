@@ -304,7 +304,6 @@
     "authors",
     "publishedAt",
     "publishedAtRaw",
-    "bodyText",
     "titleConfidence",
     "bylineConfidence",
     "publishedAtConfidence",
@@ -443,9 +442,24 @@
       "extractorType",
       "schemaOrgData",
       "metaTags",
-      "markdown",
-      "html",
       "charts"
+    ],
+    "anyOf": [
+      {
+        "required": [
+          "markdown"
+        ]
+      },
+      {
+        "required": [
+          "html"
+        ]
+      }
+    ]
+  },
+  "else": {
+    "required": [
+      "bodyText"
     ]
   }
 }

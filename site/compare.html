@@ -140,7 +140,7 @@ async function run(saved=false){
   }
   if(ctl.signal.aborted)return;
   const doc=new DOMParser().parseFromString(html,'text/html');
-  const outcome=await Promise.allSettled([extract(html,{url,mode:'rich'}),Promise.resolve().then(()=>new window.Defuddle(doc,{url,separateMarkdown:true,useAsync:false}).parse())]);
+  const outcome=await Promise.allSettled([extract(html,{url,formats:['text','markdown','html']}),Promise.resolve().then(()=>new window.Defuddle(doc,{url,separateMarkdown:true,useAsync:false}).parse())]);
   if(ctl.signal.aborted)return;
   base=url;results=outcome.map(o=>o.status==='fulfilled'?o.value:{error:String(o.reason)});
   info=(saved?'Saved example':'Live URL')+' · '+new URL(url).hostname+' · '+results.map((r,i)=>names[i]+' '+(r.error?'failed':(r.wordCount??'—')+' words')).join(' / ');

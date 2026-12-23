@@ -7,7 +7,7 @@ import { extract } from "../dist/index.js";
 const read = (body) =>
   extract("<article>" + body + "</article>", {
     url: "https://example.org/news",
-    mode: "rich",
+    formats: ["text", "markdown", "html"],
   });
 const dom = (source) =>
   parseHTML("<html><body>" + source + "</body></html>").document;

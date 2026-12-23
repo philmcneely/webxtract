@@ -76,7 +76,7 @@ for (const name of fs
     assert.equal(id, ref.id ?? i);
     assert(Number.isFinite(ms) && ms >= 0);
     const [title, author, date, content, text, md] = x || [];
-    const body = content ? plain(content, true) : text || "";
+    const body = content ? plain(content, true) : text ?? (md ? plain(md) : "");
     const t = f1(ref.title, title) >= 0.9;
     const a = names(ref.author) === names(author);
     const d = ref.date === day(date);

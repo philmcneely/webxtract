@@ -28,7 +28,7 @@
 
 ## Install
 
-[Webxtract v0.0.4](https://www.npmjs.com/package/webxtract/v/0.0.4) is available for JavaScript and TypeScript. Python support is unreleased.
+These examples target Webxtract v0.0.5 for JavaScript and TypeScript. Check the [current npm version](https://www.npmjs.com/package/webxtract) before using `formats`. Python support is unreleased.
 
 ```sh
 npm install webxtract
@@ -58,46 +58,59 @@ console.log(article.bodyText)
 
 Pass the HTML string directly. If you know the source URL, use `extract(html, { url })` to resolve relative links and supply metadata hints. Webxtract runs locally without fetching the page or executing its scripts. Input must be nonempty HTML up to 10 MiB.
 
-## Choose a mode
+## Choose your output formats
 
-| Mode | Best for | What you get |
+In v0.0.5, pass a nonempty `formats` array to choose which body fields to return. Combine formats in any order. Repeating a format has no effect.
+
+| Requested formats | Body fields | Additional data |
 | --- | --- | --- |
-| `text` (default) | Indexing articles and processing large batches | Article detection, metadata, confidence scores and plain `bodyText` |
-| `rich` (experimental) | Converting pages to Markdown or HTML, including documentation and discussions | The same fields plus `markdown`, `html` and structured media |
+| Omitted or `['text']` | `bodyText` | Article metadata and confidence scores |
+| `['markdown']` | `markdown` | Metadata and structured media |
+| `['html']` | `html` | Metadata and structured media |
+| `['text', 'markdown']` | `bodyText`, `markdown` | Metadata and structured media |
+| `['text', 'markdown', 'html']` | All three | Metadata and structured media |
 
-`extract(html)` is equivalent to `extract(html, { mode: 'text' })`. Check `isArticle` before indexing. Missing authors return `[]`. Missing titles, dates and body text return `null`.
+All results include `isArticle`, `title`, `authors`, `publishedAt` and confidence scores. Missing authors return `[]`. Missing titles, dates and requested plain text return `null`. Unrequested body fields are absent.
 
 ### Markdown and HTML
 
-Using the same HTML from the quick start, switch to rich mode to preserve formatting.
+Use the same HTML from the quick start.
 
 ```js
-const page = await extract(html, { mode: 'rich' })
+const post = await extract(html, { formats: ['markdown'] })
+console.log(post.markdown)      // Includes **100**
+console.log(post.images)        // [] for this example
+console.log('html' in post)     // false
+console.log('bodyText' in post) // false
 
-console.log(page.markdown) // Includes **100**
-console.log(page.html)     // Includes <strong>100</strong>
-console.log(page.bodyText) // Plain text in both modes
+const page = await extract(html, { formats: ['text', 'markdown', 'html'] })
+console.log(page.bodyText, page.markdown, page.html)
+console.log(page.images, page.embeds, page.codeBlocks, page.footnotes)
 ```
 
-Rich mode attempts extraction even when `isArticle` is false. It selects a region of the page for rendering, so `bodyText` can differ between modes. It can miss endnotes or include unrelated replies. Sanitize untrusted HTML, links and Markdown before rendering.
+Text alone uses the fast article path. Check `isArticle` before indexing. Requesting Markdown or HTML enables experimental rich extraction, including on documentation, discussions and short pages where `isArticle` may be false. It can select a different region, so the plain text can change when you combine formats. Sanitize untrusted HTML, links and Markdown before rendering.
 
-| Field | Rich output |
+| Rich fields | What they contain |
 | --- | --- |
-| `markdown`, `html` | Markdown and a cleaned HTML fragment |
 | `image`, `images`, `embeds` | Lead image URL, images with alt text and embedded media links |
 | `codeBlocks`, `equations`, `footnotes`, `charts` | Structured content when present |
 | `site`, `domain`, `language`, `description`, `favicon` | Page metadata |
 | `schemaOrgData`, `metaTags` | Source metadata |
 | `wordCount`, `parseTime`, `extractorType` | Word count, elapsed milliseconds and detected content type |
 
-TypeScript selects `RichResult` for a literal `mode: 'rich'` and `ExtractionResult` by default. Use `as const` for a shared options object. The optional `webxtract/schema.json` describes individual results.
+TypeScript infers the returned fields from literal formats. For shared options, use `const options = { formats: ['markdown'] } as const`. Check field presence for a dynamic list. The optional `webxtract/schema.json` describes individual results.
+
+### Upgrading from v0.0.4
+
+`extract(html)` is unchanged. The `mode` option was removed. Replace `mode: 'text'` with `formats: ['text']` or omit it. Replace `mode: 'rich'` with `formats: ['text', 'markdown', 'html']` to keep all previous fields. Both batch APIs accept the same format lists.
+
 
 ## Batch extraction
 
 ```js
 import { extractMany } from 'webxtract'
 
-const batch = await extractMany([html, '<main>Another page</main>'], { mode: 'rich' })
+const batch = await extractMany([html, '<main>Another page</main>'], { formats: ['markdown'] })
 for (const item of batch.results) {
   if (item.status === 'ok') console.log(item.result.markdown)
   else console.error(item.error.code, item.error.message)
@@ -109,7 +122,7 @@ The main batch API preserves order and returns `modelVersion` once per batch. Fo
 ```js
 import { extractMany as parallel } from 'webxtract/batch'
 
-const rows = await parallel([{ html, url: 'https://example.org/blog/batched-writes' }], { workers: 4, mode: 'text' })
+const rows = await parallel([{ html, url: 'https://example.org/blog/batched-writes' }], { workers: 4, formats: ['text'] })
 for (const row of rows) {
   if ('result' in row) console.log(row.result.bodyText)
   else console.error(row.error)
@@ -118,11 +131,11 @@ for (const row of rows) {
 
 ## Performance
 
-On 710 held-out pages from 270 publisher groups, median extraction time was 4.23 ms in text mode and 7.19 ms in rich mode. These measurements exclude downloading the HTML. Timing varies with input and hardware.
+On 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 5.49 ms for plain text, 6.38 ms for Markdown and 6.89 ms for all three formats. Requesting Markdown alone reduced total JSON size by 53% compared with all three formats. These measurements exclude downloading the HTML. Timing varies with input and hardware.
 
-Both modes share one bundle per runtime. At gzip level 9, the Node bundle is 92.2 KB and the browser bundle is 93.8 KB.
+All formats share one bundle per runtime. At gzip level 9, the Node bundle is 92.4 KB and the browser bundle is 94.1 KB.
 
-[Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks.md) · [Rich mode details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
+[Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Rich extraction details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
 
 ## Development
 
