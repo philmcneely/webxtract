@@ -792,6 +792,14 @@ button, input, textarea {
   text-overflow: ellipsis;
 }
 
+.bar-label[data-tip] {
+  overflow: visible;
+  justify-self: end;
+  cursor: help;
+  text-decoration: underline dotted var(--line-bright);
+  text-underline-offset: 3px;
+}
+
 .bar-row.featured .bar-label,
 .bar-row.featured .bar-val {
   color: var(--ink-strong);
@@ -913,6 +921,19 @@ button, input, textarea {
   font-size: 12px;
   line-height: 1.6;
   color: var(--muted);
+}
+
+#acc-note a {
+  display: block;
+  width: fit-content;
+  margin-top: 0.35rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#acc-note a:hover {
+  color: var(--ink-strong);
 }
 
 .breakdown-btn {
