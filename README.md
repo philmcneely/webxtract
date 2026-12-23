@@ -28,12 +28,10 @@
 
 ## Install
 
-Webxtract v0.0.4 is available for JavaScript and TypeScript. Python support is unreleased.
-
-Install the [v0.0.4 GitHub release](https://github.com/taehnkim/webxtract/releases/tag/v0.0.4) with npm.
+[Webxtract v0.0.4](https://www.npmjs.com/package/webxtract/v/0.0.4) is available for JavaScript and TypeScript. Python support is unreleased.
 
 ```sh
-npm install https://github.com/taehnkim/webxtract/releases/download/v0.0.4/webxtract-0.0.4.tgz
+npm install webxtract
 ```
 
 Use ES modules with Node.js 20+ or a browser bundler that supports the browser export condition, top-level await and `DecompressionStream`.
