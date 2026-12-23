@@ -45,6 +45,8 @@ const DOT_DMY_RE =
   /(?<![\p{L}\p{N}_./:-])(?<d>\d{1,2})\.(?<m>\d{1,2})\.(?<y>199\d|20[0-3]\d)(?!\.\d)(?![\p{L}\p{N}_])/gu;
 const FRENCH_LE_DMY_RE =
   /\ble\s+(?<d>\d{1,2})(?<sep>[/. -])(?<m>\d{1,2})\k<sep>(?<y>199\d|20[0-3]\d|\d{2})(?!\.\d)(?![\p{L}\p{N}_/-])/giu;
+// Match only a standalone dateline, never a month mentioned in prose.
+export const MONTH_YEAR_RE = new RegExp(`^(?<mon>${MONTH_ALT})\\.?\\s+(?<y>\\d{4})$`, "iu");
 const MONTH_FIRST_RE = new RegExp(
   `(?<![\\p{L}\\p{N}_])${WEEKDAY_OPT}(?<mon>${MONTH_ALT})\\.?\\s+(?<d>\\d{1,2})(?:st|nd|rd|th|er)?\\.?\\s*(?:,\\s*|\\s+)(?<y>199\\d|20[0-3]\\d)(?!\\d)`,
   "giu"
@@ -215,6 +217,10 @@ export function extractDateMentionsFromText(text) {
     push(6, m, iso, "numeric_slash", ambig);
   }
 
+  if (spelled && !cands.length) {
+    const m = MONTH_YEAR_RE.exec(text);
+    if (m) push(7, m, validateYmd(+m.groups.y, MONTH_MAP[m.groups.mon.toLowerCase()], 1), "month_year");
+  }
   if (cands.length === 0) return [];
   cands.sort((a, b) => a[0] - b[0] || (b[2] - b[1]) - (a[2] - a[1]) || a[1] - b[1]);
   const chosen = [];

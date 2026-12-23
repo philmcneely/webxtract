@@ -103,3 +103,14 @@ test("article mode skips root candidates and preserves metadata and block inputs
   for (const key of ["body","title","author","date"])
     assert.deepEqual(article[key].map(x=>x.x),doc[key].map(x=>x.x));
 });
+
+test("month and year must form a standalone date within the supported range", () => {
+  for (const text of ["January 2012", "Jan. 2012", "janvier 2012"]) {
+    const date = parseDateString(text);
+    assert.equal(date.iso, "2012-01-01");
+    assert.equal(date.rawMatch, text);
+  }
+  for (const text of ["2012", "January 1989", "31 February 2020", "In January 2012"]) {
+    assert.equal(parseDateString(text), null);
+  }
+});

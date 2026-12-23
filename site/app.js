@@ -1,4 +1,4 @@
-import { extract } from "./webxtract.browser.mjs?v=2c56531a";
+import { extract } from "./webxtract.browser.mjs?v=3c2ca54f";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
 import sampleHtml from "./samples/articles.mjs?v=3cb49d31";
@@ -24,7 +24,7 @@ const speed = ["p50", "p90", "p95"].map(key => ({
   ticks: ["1 ms", "10 ms", "100 ms", "1 s"],
 }));
 const sizes = [
-  { name: "Webxtract", featured: true, kb: 94.079 },
+  { name: "Webxtract", featured: true, kb: 94.206 },
   { name: "Readability", kb: 11.473 },
   { name: "Defuddle full", kb: 224.324 },
 ];

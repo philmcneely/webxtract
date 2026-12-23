@@ -244,7 +244,7 @@ test("both entry points use this package's release and checkpoint", async () => 
   assert.equal((await node.extractMany([input])).modelVersion, versionId);
 });
 
-test("a nested banner and quoted email do not hide an essay or date it", async () => {
+test("an essay keeps its month dateline and ignores a quoted email date", async () => {
   const html = `<head><title>${title}</title></head><body>
     <table><tr><td><img></td><td><table><tr><td><font>
     <table><tr><td><img>Apply for <a href="/signup">startup funding</a></td></tr></table>
@@ -256,9 +256,33 @@ An earlier note that belongs in the essay.</pre>
   const r = await extract(html);
   assert.equal(r.isArticle, true);
   assert.equal(r.title, title);
-  assert.equal(r.publishedAt, null);
+  assert.equal(r.publishedAt, "2011-03-01");
+  assert.equal(r.publishedAtRaw, "March 2011");
   assert.doesNotMatch(r.bodyText, /startup funding|March 2011/);
   assert.match(r.bodyText, /experiment 0/);
   assert.match(r.bodyText, /experiment 9/);
   assert.match(r.bodyText, /An earlier note/);
+});
+
+test("month-only datelines default to day one and preserve the raw date", async () => {
+  const browser = await import("../dist/browser.js");
+  const html = `<article><h1>${title}</h1><p>September 2016<br><br>Opening note.</p>${body}</article>`;
+  for (const run of [extract, browser.extract]) {
+    for (const formats of [["text"], ["markdown"]]) {
+      const result = await run(html, { formats });
+      assert.equal(result.publishedAt, "2016-09-01");
+      assert.equal(result.publishedAtRaw, "September 2016");
+    }
+  }
+});
+
+test("prefer explicit days and ignore month references in prose or archive links", async () => {
+  const page = (header) => `<article><h1>${title}</h1>${header}${body}</article>`;
+  const full = await extract(page("<time>March 2022</time><p>19 March 2022</p>"));
+  assert.equal(full.publishedAt, "2022-03-19");
+  assert.equal(full.publishedAtRaw, "19 March 2022");
+  const archive = await extract(page(
+    '<p>We started in March 2022.</p><p><a href="/archive">May 2022</a></p>',
+  ));
+  assert.equal(archive.publishedAt, null);
 });

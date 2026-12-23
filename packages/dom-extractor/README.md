@@ -48,6 +48,8 @@ In v0.0.5, pass a nonempty `formats` array to choose which body fields to return
 
 All results include `isArticle`, `title`, `authors`, `publishedAt` and confidence scores. Missing authors return `[]`. Missing titles, dates and requested plain text return `null`. Unrequested body fields are absent.
 
+When a standalone dateline gives only a month and year, `publishedAt` defaults to the first of that month. For example, `January 2012` returns `2012-01-01` and `publishedAtRaw` preserves `January 2012`. An explicit day takes precedence.
+
 ### Markdown and HTML
 
 Use the same HTML from the quick start.
@@ -109,7 +111,7 @@ for (const row of rows) {
 
 On a replay of 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 4.02 ms for Text and 7.38 ms for Markdown. Each measurement includes parsing and excludes downloading the page. Timing varies with input and hardware.
 
-All formats share one bundle per runtime. At gzip level 9, the Node bundle is 92.4 KB and the browser bundle is 94.1 KB.
+All formats share one bundle per runtime. At gzip level 9, the Node bundle is 92.6 KB and the browser bundle is 94.2 KB.
 
 [Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Rich extraction details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
 

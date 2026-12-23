@@ -2,7 +2,7 @@ import { bylines } from "./author.js";
 import { parseHtml, extractBlocks } from "../../src/html-tree.js";
 import { extractMetadata } from "../../src/metadata.js";
 import { trimPage } from "../../src/prune.js";
-import { parseDateString } from "../../src/dates.js";
+import { MONTH_YEAR_RE, parseDateString } from "../../src/dates.js";
 
 const clean = (s) => s?.replace(/\s+/g, " ").trim() || "";
 export const key = (s) =>
@@ -75,7 +75,7 @@ function equalKey(s, heading) {
 }
 // Only compare candidates to visible evidence. Never pass a literal host,
 // slug or class name to the estimator.
-function sources(meta, root, blocks, url) {
+function sources(meta, root, blocks, url, datelines) {
   const address = meta.canonicalUrl || meta.ogUrl || url || "";
   let path = address.split(/[?#]/)[0].replace(/^(?:https?:)?\/\/[^/]+/i, "");
   try {
@@ -99,7 +99,8 @@ function sources(meta, root, blocks, url) {
     if (n && !z.node) z.node = n;
   }
   const dates = new Map();
-  function date(raw, col, n) {
+  const months = new Map();
+  function date(raw, col, n, linked = false) {
     // Modification timestamps are revision metadata. Quoted dates and
     // literal code also cannot independently assert publication.
     if (
@@ -112,7 +113,12 @@ function sources(meta, root, blocks, url) {
       return;
     if (!dates.has(raw)) dates.set(raw, parseDateString(raw));
     const r = dates.get(raw);
-    if (r) add(d, r.iso, col, n, r.rawMatch);
+    if (!r) return;
+    if (r.formatKind === "month_year") {
+      // Archive links are not datelines. Prefer a day supplied by the page.
+      if (linked || n?.tag === "a" || n?.context.inNav || n?.context.inFooter) return;
+      add(months, r.iso, col, n, r.rawMatch);
+    } else add(d, r.iso, col, n, r.rawMatch);
   }
   add(t, meta.ogTitle, 0);
   add(t, meta.pageTitleStripped, 1);
@@ -156,13 +162,18 @@ function sources(meta, root, blocks, url) {
       add(t, n.readableText(), n.tag === "h1" ? 6 : 7, n);
   }
   for (const b of blocks) {
+    // A dateline may share a paragraph with the body after a line break.
+    const end = b.text.indexOf("\n");
+    if (end > 0 && end < 180 && MONTH_YEAR_RE.test(b.text.slice(0, end)))
+      date(b.text.slice(0, end), 8, b.element);
     if (b.text.length > 180) continue;
     const v = b.text,
       n = b.element,
       f = flags(b);
     if (/\d{4}|\d\/\d{1,2}\/\d{2}/.test(v))
-      date(v, f.has("publish") ? 6 : f.has("time") ? 7 : 8, n);
+      date(v, f.has("publish") ? 6 : f.has("time") ? 7 : 8, n, b.linkWordCount > 0);
   }
+  for (const b of datelines) date(b.text, 8, b.element);
   const h = root.find("h1")?.nodeId || 0,
     last = blocks.at(-1)?.element.nodeId || 1;
   const brand = key(meta.ogSiteName),
@@ -222,7 +233,7 @@ function sources(meta, root, blocks, url) {
   return {
     title: pack(t),
     author: bylines(meta, root, blocks, key),
-    date: pack(d),
+    date: pack(d.size ? d : months),
   };
 }
 
@@ -230,7 +241,8 @@ function sources(meta, root, blocks, url) {
 // Neither the URL, class strings, nor text identifiers enter the trees.
 export function features(html, document = true, url = null) {
   const root = parseHtml(trimPage(html, true)),
-    blocks = extractBlocks(root),
+    datelines = [],
+    blocks = extractBlocks(root, datelines),
     schema = [],
     meta = extractMetadata(root, schema);
   const stats = new Map(),
@@ -504,6 +516,6 @@ export function features(html, document = true, url = null) {
     roots,
     body,
     doc,
-    ...sources(meta, root, blocks, url),
+    ...sources(meta, root, blocks, url, datelines),
   };
 }

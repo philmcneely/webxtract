@@ -5,7 +5,7 @@
  */
 
 import { Parser } from "htmlparser2";
-import { MONTH_MAP } from "./dates.js";
+import { MONTH_YEAR_RE } from "./dates.js";
 
 export const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -1060,7 +1060,7 @@ function formatInlineRun(items) {
   return { clean };
 }
 
-export function extractBlocks(root) {
+export function extractBlocks(root, datelines) {
   const bodies = [];
   for (const el of root.findAll("body")) {
     if (!el.ancestors().some((a) => a.tag === "body" || NON_VISIBLE_TAGS.has(a.tag))) {
@@ -1163,10 +1163,10 @@ export function extractBlocks(root) {
     const { clean } = formatInlineRun(trimmed);
     if (!clean) return;
     const primary = trimmed.length === 1 && typeof trimmed[0] !== "string" ? trimmed[0] : container;
-    if (prose) {
-      // Skip a standalone month/year dateline without inventing a day.
-      const date = /^(\S+) \d{4}$/.exec(clean);
-      if (date && MONTH_MAP[date[1].toLowerCase()]) return;
+    // Keep datelines in legacy layouts separate from the body blocks.
+    if (prose && MONTH_YEAR_RE.test(clean)) {
+      datelines?.push({ text: clean, element: primary });
+      return;
     }
     emitElement(primary, trimmed, prose ? "p" : "#inline", clean);
   };
