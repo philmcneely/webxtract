@@ -1,7 +1,7 @@
 import { extract } from "./webxtract.browser.mjs?v=2c56531a";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
-import sampleHtml from "./samples/articles.mjs?v=cb3e9297";
+import sampleHtml from "./samples/articles.mjs?v=3cb49d31";
 
 const $ = (id) => document.getElementById(id);
 
@@ -351,7 +351,7 @@ function revealExample(view, focus) {
   const text = source.firstChild;
   if (!text) return;
   const markers = {
-    table: /^\| /m, ol: /^1\. /m, blockquote: /^> /m, pre: /^```/m, img: /!\[/, h2: /^## /m,
+    table: /^\| /m, ol: /^1\. /m, blockquote: /^> /m, pre: /^```/m, img: /!\[/,
   };
   const index = view === "html" ? text.data.indexOf("<" + target.localName)
     : markers[focus] ? text.data.search(markers[focus]) : -1;
