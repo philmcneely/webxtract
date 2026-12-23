@@ -122,6 +122,13 @@ button, input, textarea {
   color: var(--muted);
 }
 
+.project-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  white-space: nowrap;
+}
+
 .hero-links a {
   color: var(--ink);
   border-bottom: 1px dashed var(--line-bright);
@@ -1112,6 +1119,13 @@ button, input, textarea {
 
 .site-footer p {
   margin: 0;
+}
+
+.footer-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 1ch;
+  vertical-align: middle;
 }
 
 .site-footer a {
