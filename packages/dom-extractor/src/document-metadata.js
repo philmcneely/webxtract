@@ -109,13 +109,27 @@ export function documentMetadata(all, url, meta, schemaOrgData, model) {
   ).replaceAll("_", "-");
   const author = model.authors.join(", ");
   const suffix = meta.pageTitle?.match(/\s(?:\||-|–|—|·)\s([^|]{1,65})$/)?.[1];
+  // The first title segment can be the brand. A generic section label
+  // is not publisher evidence. Prefer a known host over a guessed suffix.
+  const prefix =
+    suffix && meta.pageTitle.split(/\s+[|–—·-]\s+/)[0].toLowerCase();
+  const inferred =
+    suffix && !/^(?:updated|revised)\s+\d{4}$/i.test(suffix)
+      ? domain &&
+        (domain.split(".").includes(prefix) ||
+          /^(?:reference|documentation|docs|help|support|archive|index|overview|home|search|results)$/i.test(
+            suffix,
+          ))
+        ? domain
+        : suffix
+      : "";
   const site = first(
     meta.ogSiteName === "Medium" ? article?.publisher?.name : "",
     meta.ogSiteName,
     website?.name,
     article?.publisher?.name,
     get("application-name"),
-    suffix && !/^(?:updated|revised)\s+\d{4}$/i.test(suffix) ? suffix : "",
+    inferred,
     model.authors.length === 1 ? author : "",
     domain,
   );

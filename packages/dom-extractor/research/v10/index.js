@@ -1,4 +1,4 @@
-import { cls, text, norm, find } from "../../src/document-utils.js";
+import { cls, text, norm, find, urlOf } from "../../src/document-utils.js";
 import { refineMetadata } from "./metadata.js";
 import { outputFormats } from "../../src/formats.js";
 import { features } from "./features.js";
@@ -22,6 +22,76 @@ function best(rows, score) {
   }
   return top;
 }
+// A date can be locally plausible but describe another document. Retain
+// independent page evidence when the same day also occurs in a citation.
+function publicationDates(f, url) {
+  let articles, heading, containers;
+  return f.date.filter(({ node, bits, raw }) => {
+    // JSON-LD, document meta and dated permalinks are independent
+    // sources even if the same value also occurs in a child element.
+    if (!node || bits[0] || bits[1] || bits[4] || bits[9]) return true;
+    const path = [node, ...node.ancestors()];
+    const owner = path.find((n) => n.tag === "article");
+    if (owner) {
+      articles ??= f.root.findAll("article");
+      heading ??= f.root.find("h1") || false;
+      if (articles.length > 1 && !containers) {
+        containers = new Set(
+          articles.filter((n, i) => articles[i + 1]?.nodeId <= n.stop),
+        );
+      }
+      // An index heading lies outside its cards. A time linked to the
+      // current permalink can identify the primary post in a thread.
+      if (
+        articles.length > 1 &&
+        !owner.find("h1") &&
+        !path.some(
+          (n) =>
+            n.tag === "a" &&
+            n.attrs.href &&
+            url &&
+            urlOf(n.attrs.href, url) === url,
+        ) &&
+        (path.filter((n) => n.tag === "article").length > 1 ||
+          (!containers.has(owner) &&
+            owner.findAll("p").length < 2 &&
+            (heading ? heading.nodeId < owner.nodeId : owner.find("a"))))
+      )
+        return false;
+    }
+    if (
+      path.some(
+        (n) =>
+          n.tag === "cite" ||
+          n.attrs.itemprop === "dateModified" ||
+          (!/^(html|body|main)$/.test(n.tag) &&
+            /(?:^|[\s_-])(?:related|recommend(?:ed|ations)?|more-stories|read-next|footnotes?|endnotes?|references|bibliography|reflist|citation|cite[-_]note|infobox|doc-noteref|fn\d+|updated-at|updated-time)(?:$|[\s_:-])/i.test(
+              [cls(n), n.attrs.id, n.attrs.role, n.attrs.itemprop].join(" "),
+            )),
+      )
+    )
+      return false;
+    const line = node.tag === "time" && node.parent ? node.parent : node;
+    const value = (
+      line.stop - line.nodeId < 24 ? text(line) : node.readableText()
+    ).slice(0, 360);
+    const pos = value.indexOf(raw);
+    // A machine-readable timestamp may differ from its visible date.
+    const before =
+      pos >= 0
+        ? value.slice(0, pos)
+        : node !== line
+          ? value.split(text(node))[0]
+          : value;
+    return !(
+      /(?:updated|modified|revised)\s*(?:on|at)?\s*[:·-]?\s*$/i.test(before) ||
+      (line.tag === "p" &&
+        line.find("sup") &&
+        /^\s*\d+\s*\w{0,12}\s*$/.test(before))
+    );
+  });
+}
+
 // A block span can cut a self-contained document in half. Prefer a single
 // explicit content boundary when its internal structure supports that choice.
 function documentRoot(f, articles, selected) {
@@ -182,6 +252,62 @@ function selection(f, selected, notes, isArticle) {
   const picked = (members.length ? members : selected).map((i) => f.blocks[i]);
   return spanRange(main, f.root.order, f.root, f.blocks, notes, picked, clip);
 }
+function restoreProse(f, selected, scores) {
+  // Only expand an article span with corroborating evidence. A description
+  // alone is not enough: it must appear as visible prose before the body.
+
+  const first = selected[0];
+  const previous = f.blocks[first - 1];
+  if (
+    previous?.tag === "p" &&
+    previous.text.length >= 50 &&
+    !previous.element.context.isHidden &&
+    !previous.element
+      .ancestors()
+      .some((n) => /^(aside|nav|footer|a)$/.test(n.tag)) &&
+    f.root
+      .findAll("meta")
+      .some(
+        (n) =>
+          /^(?:og:)?description$/i.test(n.attrs.name || n.attrs.property) &&
+          norm(n.attrs.content || "") === norm(previous.text),
+      )
+  )
+    selected.unshift(first - 1);
+  // Recover a single borderline paragraph between two high-confidence
+  // paragraphs in the same section. Exclude cards and standalone links.
+  for (let j = selected.length - 1; j > 0; j--) {
+    const k = selected[j] - 1;
+    if (
+      selected[j - 1] !== k - 1 ||
+      scores[k] < 0.35 ||
+      Math.min(scores[k - 1], scores[k + 1]) < 0.85
+    )
+      continue;
+    const left = f.blocks[k - 1],
+      mid = f.blocks[k],
+      right = f.blocks[k + 1];
+    const path = mid.element.ancestors();
+    if (
+      mid.tag === "p" &&
+      left.tag === "p" &&
+      right.tag === "p" &&
+      mid.text.length >= 80 &&
+      !mid.element.context.isHidden &&
+      left.element.parent === right.element.parent &&
+      path.includes(left.element.parent) &&
+      !path.some(
+        (n) =>
+          /^(aside|nav|footer|a)$/.test(n.tag) ||
+          /related|recommend|promot|newsletter|advert/i.test(cls(n)),
+      ) &&
+      mid.element.findAll("a").reduce((l, a) => l + text(a).length, 0) <
+        mid.text.length / 2
+    )
+      selected.splice(j, 0, k);
+  }
+}
+
 const enc = new TextEncoder();
 export async function extract(html, options = {}) {
   if (typeof html !== "string")
@@ -204,7 +330,7 @@ export async function extract(html, options = {}) {
     isArticle = p >= 0.5;
   const enabled = isArticle || formats.rich;
   const title = enabled && best(f.title, forests.title),
-    date = enabled && best(f.date, forests.date);
+    date = enabled && best(publicationDates(f, url), forests.date);
   const names = enabled
     ? f.author.map((c) => ({ ...c, p: forests.author(c.x) }))
     : [];
@@ -218,6 +344,7 @@ export async function extract(html, options = {}) {
       scores.push(score);
       if (score >= 0.5) selected.push(i);
     }
+  if (isArticle && selected.length) restoreProse(f, selected, scores);
   const result = {
     modelVersion,
     isArticle,

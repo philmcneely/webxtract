@@ -430,6 +430,17 @@ export function spanRange(main, all, root, blocks, notes, picked, article) {
   return { main, bounds };
 }
 
+// Player and social URLs serve documents, not image bytes.
+function embedLink(src) {
+  const host = new URL(src).hostname;
+  const label = host.endsWith("youtube.com")
+    ? "YouTube"
+    : host.endsWith("vimeo.com")
+      ? "Vimeo"
+      : "Post";
+  return "[" + label + "](" + src + ")";
+}
+
 // Some game news pages ship BBCode in a JSON attribute instead of visible DOM.
 function announcement(data, base, embeds) {
   let body;
@@ -459,7 +470,7 @@ function announcement(data, base, embeds) {
       parts.push(
         pair(
           "",
-          (before.endsWith("\n") ? "\n" : "\n\n") + "![](" + src + ")\n\n",
+          (before.endsWith("\n") ? "\n" : "\n\n") + embedLink(src) + "\n\n",
         ),
       );
     }
@@ -715,6 +726,27 @@ export function renderDocument(
   // separate sibling widgets. Only reopen the immediately preceding heading.
   const firstBlock = blocks[model.bodyBlockIds[0]]?.element;
   if (firstBlock && bounds.size) {
+    // A lead image may have its own layout wrapper before a visible
+    // standfirst. Restore only that image and its path, not the byline.
+    if (
+      firstHeading &&
+      fields.description &&
+      firstBlock.tag === "p" &&
+      norm(text(firstBlock)) === fields.description
+    ) {
+      const hero = all.find(
+        (n) =>
+          n.tag === "img" &&
+          n.nodeId > firstHeading.nodeId &&
+          n.nodeId < firstBlock.nodeId &&
+          n.attrs.alt &&
+          +n.attrs.width >= 400 &&
+          !n.context.isHidden &&
+          picture(n, base) &&
+          !n.ancestors().some((v) => /^(aside|nav|footer|a)$/.test(v.tag)),
+      );
+      if (hero) for (const n of [hero, ...hero.ancestors()]) bounds.delete(n);
+    }
     const widget = firstBlock
       .ancestors()
       .find((n) => n.classes().includes("elementor-widget-text-editor"));
@@ -904,7 +936,7 @@ export function renderDocument(
       else if (!/(^|\.)(?:x\.com|twitter\.com|vimeo\.com)$/.test(host))
         return pair();
       embeds.push({ src });
-      return pair("", block("![](" + src + ")"));
+      return pair("", block(embedLink(src)));
     }
     if (
       t === "span" &&
