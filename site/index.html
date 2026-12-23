@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=7fae4962" />
+  <link rel="stylesheet" href="./style.css?v=7dfc7989" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -102,6 +102,8 @@
               data-url="https://pmc.ncbi.nlm.nih.gov/articles/PMC9902068/">Research paper</button>
             <button type="button" data-open="preview" title="Paul Graham · Nested layout tables"
               data-url="https://paulgraham.com/schlep.html">Legacy HTML</button>
+            <button type="button" data-open="json" data-focus="footnotes" title="Gwern · Design of This Website"
+              data-url="https://gwern.net/design">Footnotes</button>
           </div>
         </div>
         <div class="wx-bar">
@@ -131,6 +133,7 @@
                 <button type="button" data-key="authors">Author</button>
                 <button type="button" data-key="publishedAt">Date</button>
                 <button type="button" data-key="bodyText">Body</button>
+                <button type="button" data-key="footnotes" hidden>Footnotes</button>
               </div>
               <button type="button" id="copy-output">Copy</button>
             </div>
@@ -294,6 +297,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=05842dfa"></script>
+  <script type="module" src="./app.js?v=a1f28ca0"></script>
 </body>
 </html>

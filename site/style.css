@@ -771,6 +771,8 @@ button, input, textarea {
 }
 
 @container (max-width: 380px) {
+  #demo [data-view=json] .wx-caption { gap: 4px; font-size: 11px; padding-inline: 8px; }
+  #demo #json-jumps button { padding-inline: 3px; }
   #demo .wx-views { flex-wrap: wrap; }
   #demo .wx-views button, #demo .wx-original { padding-inline: 2px; font-size: 11px; }
   #demo .wx-original { gap: 3px; }

@@ -1,7 +1,7 @@
 import { extract } from "./webxtract.browser.mjs?v=4136ecc4";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
-import sampleHtml from "./samples/articles.mjs?v=3cb49d31";
+import sampleHtml from "./samples/articles.mjs?v=2c05e406";
 
 const $ = (id) => document.getElementById(id);
 
@@ -237,7 +237,7 @@ function renderBody(markup, url) {
   return fragment;
 }
 
-const articleKeys = new Set(["title", "authors", "publishedAt", "bodyText", "markdown", "html"]);
+const articleKeys = new Set(["title", "authors", "publishedAt", "bodyText", "markdown", "html", "footnotes"]);
 const jsonPriority = [
   "modelVersion", "title", "titleConfidence",
   "publishedAt", "publishedAtRaw", "publishedAtConfidence",
@@ -289,13 +289,23 @@ function scrollToField(row) {
   sourcePane.scrollTop += row.getBoundingClientRect().top - sourcePane.getBoundingClientRect().top;
 }
 
+function setExpanded(toggle, key, expanded) {
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.title = (expanded ? "Collapse " : "Expand ") + key;
+  toggle.setAttribute("aria-label", toggle.title);
+}
+
+function jumpToField(key) {
+  const row = source.querySelector('[data-key="' + key + '"]');
+  if (!row) return;
+  // A collapsed footnote array shows only the first number, not the note itself.
+  if (key === "footnotes") setExpanded(row.querySelector("button"), key, true);
+  row.focus({ preventScroll: true });
+  scrollToField(row);
+}
+
 for (const button of jumps.children) {
-  button.addEventListener("click", () => {
-    const row = source.querySelector('[data-key="' + button.dataset.key + '"]');
-    if (!row) return;
-    row.focus({ preventScroll: true });
-    scrollToField(row);
-  });
+  button.addEventListener("click", () => jumpToField(button.dataset.key));
 }
 
 function renderJson(article) {
@@ -315,15 +325,10 @@ function renderJson(article) {
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.hidden = true;
-    function setExpanded(expanded) {
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.title = (expanded ? "Collapse " : "Expand ") + key;
-      toggle.setAttribute("aria-label", toggle.title);
-    }
-    setExpanded(false);
+    setExpanded(toggle, key, false);
     toggle.addEventListener("click", () => {
       const expand = toggle.getAttribute("aria-expanded") !== "true";
-      setExpanded(expand);
+      setExpanded(toggle, key, expand);
       if (!expand && row.getBoundingClientRect().top < sourcePane.getBoundingClientRect().top) {
         scrollToField(row);
       }
@@ -335,6 +340,7 @@ function renderJson(article) {
   fragment.append("\n}");
   source.append(fragment);
   for (const button of jumps.children) {
+    if (button.dataset.key === "footnotes") button.hidden = !article.footnotes?.length;
     button.disabled = article[button.dataset.key] === undefined;
   }
 }
@@ -406,8 +412,12 @@ reader.addEventListener("scroll", syncScroll);
 // Open the complete article at the feature named by the example. Keep both
 // panes independently positioned until the reader starts scrolling.
 function revealExample(view, focus) {
-  if (!focus || view === "json") return;
-  const target = body.querySelector(focus);
+  if (!focus) return;
+  if (view === "json") {
+    if (focus === "footnotes") jumpToField(focus);
+    return;
+  }
+  const target = body.querySelector(focus === "footnotes" ? "section:last-child" : focus);
   if (!target) return;
   if (view === "preview") {
     reader.scrollTop += target.getBoundingClientRect().top - reader.getBoundingClientRect().top - 22;
@@ -534,6 +544,7 @@ async function runDemo(example, initialLoad = false) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
     output = { article, url, focus: initialLoad ? null : example?.dataset.focus };
+    result.setAttribute("aria-busy", "false");
     renderView(result.dataset.view);
     original.href = url;
     original.hidden = false;
@@ -541,15 +552,13 @@ async function runDemo(example, initialLoad = false) {
     statusText.textContent = "Extracted in " + ms.toFixed(1) + " ms";
   } catch (err) {
     if (signal.aborted) return;
+    result.setAttribute("aria-busy", "false");
     result.hidden = true;
     statusText.textContent = "No result";
     notice.textContent = err.message || "Could not extract this article.";
     notice.hidden = false;
   } finally {
-    if (!signal.aborted) {
-      result.setAttribute("aria-busy", "false");
-      pending = null;
-    }
+    if (!signal.aborted) pending = null;
   }
 }
 
