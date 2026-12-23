@@ -438,7 +438,7 @@ function resetDemo(selectedExample) {
   statusText.textContent = input.value ? "Ready" : "Paste an article URL";
 }
 
-async function runDemo(example, warmUp = false) {
+async function runDemo(example, initialLoad = false) {
   resetDemo(example);
   if (example) renderView(example.dataset.open);
   const raw = input.value.trim();
@@ -454,7 +454,7 @@ async function runDemo(example, warmUp = false) {
     if (signal.aborted) return;
     statusText.textContent = "Extracting…";
     const formats = ["text", "markdown", "html"];
-    if (warmUp) await extract(html, { url, formats });
+    if (initialLoad) await extract(html, { url, formats });
     if (signal.aborted) return;
     const start = performance.now();
     const article = await extract(html, { url, formats });
@@ -463,7 +463,7 @@ async function runDemo(example, warmUp = false) {
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
-    output = { article, url, focus: example?.dataset.focus };
+    output = { article, url, focus: initialLoad ? null : example?.dataset.focus };
     renderView(result.dataset.view);
     original.href = url;
     original.hidden = false;
