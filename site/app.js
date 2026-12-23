@@ -463,8 +463,7 @@ async function runDemo(example, warmUp = false) {
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
-    // Start the default article at its byline. Explicit example clicks jump to the feature.
-    output = { article, url, focus: warmUp ? null : example?.dataset.focus };
+    output = { article, url, focus: example?.dataset.focus };
     renderView(result.dataset.view);
     original.href = url;
     original.hidden = false;
