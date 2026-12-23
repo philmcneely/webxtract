@@ -110,11 +110,12 @@ export function documentMetadata(all, url, meta, schemaOrgData, model) {
   const author = model.authors.join(", ");
   const suffix = meta.pageTitle?.match(/\s(?:\||-|–|—|·)\s([^|]{1,65})$/)?.[1];
   const site = first(
+    meta.ogSiteName === "Medium" ? article?.publisher?.name : "",
     meta.ogSiteName,
     website?.name,
     article?.publisher?.name,
     get("application-name"),
-    suffix,
+    suffix && !/^(?:updated|revised)\s+\d{4}$/i.test(suffix) ? suffix : "",
     model.authors.length === 1 ? author : "",
     domain,
   );

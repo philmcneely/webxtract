@@ -90,6 +90,15 @@ function f1(a, b) {
   }
   return hits ? (2 * hits) / (a.length + b.length) : 0;
 }
+// Score every reference, including empty credits and dates. Keep original
+// strings separate from the calendar day used by the article API.
+const keys = ["title", "author", "site", "published"];
+const metadata = Object.fromEntries(keys.map((k) => [k, 0]));
+let allMetadata = 0,
+  allExact = 0,
+  dayMatches = 0,
+  dated = 0,
+  datedMatches = 0;
 const counts = {
   article: 0,
   text: 0,
@@ -113,10 +122,14 @@ for (const file of files) {
     (comment && JSON.parse(comment[1]).url) ||
     "https://" + name.replace(/^[a-z]+--/, "");
   const raw = readFileSync(join(dir, "tests/expected", name + ".md"), "utf8");
-  const expected = raw.match(
-    /^```json\r?\n[\s\S]+?\r?\n```\r?\n\r?\n([\s\S]*)$/,
-  )?.[1];
-  if (!expected) throw Error("Invalid expected Markdown for " + file);
+  const parts = raw.match(
+    /^```json\r?\n([\s\S]+?)\r?\n```\r?\n\r?\n([\s\S]*)$/,
+  );
+  if (!parts?.[2]) throw Error("Invalid expected Markdown for " + file);
+  const expected = parts[2],
+    ref = JSON.parse(parts[1]);
+  if (keys.some((k) => typeof ref[k] !== "string"))
+    throw Error("Missing reference field for " + file);
   const words = tokens(plain(expected));
   const article = await extract(html, { url });
   const options = { url, formats: ["text", "markdown", "html"] };
@@ -145,6 +158,30 @@ for (const file of files) {
   counts.rendered += Number(rendered >= 0.9);
   const exact = result.markdown.trim() === expected.trim();
   counts.exactMarkdown += Number(exact);
+  const different = keys.filter((k) => ref[k] !== result[k]);
+  for (const k of keys) metadata[k] += Number(ref[k] === result[k]);
+  allMetadata += Number(!different.length);
+  allExact += Number(!different.length && exact);
+  // Preserve the local calendar day of timestamps with a UTC offset.
+  const day = ref.published
+    ? ref.published.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ||
+      new Date(ref.published + " UTC").toISOString().slice(0, 10)
+    : null;
+  dayMatches += Number(day === result.publishedAt);
+  if (day) {
+    dated++;
+    datedMatches += Number(day === result.publishedAt);
+  }
+  if (process.argv.includes("--diff-metadata"))
+    for (const field of different)
+      console.error(
+        JSON.stringify({
+          file,
+          field,
+          expected: ref[field],
+          actual: result[field],
+        }),
+      );
   if (!exact && process.argv.includes("--diff-markdown")) {
     const target = expected.trim(),
       actual = result.markdown.trim();
@@ -176,6 +213,12 @@ console.log({
   head,
   n,
   ...counts,
+  metadata,
+  allMetadata,
+  allExact,
+  dayMatches,
+  datedMatches,
+  dated,
   notesMatched,
   notes,
   nonArticles,
@@ -187,6 +230,7 @@ console.log({
 if (
   Math.min(counts.text, counts.rendered, counts.cleanedHtml, counts.parity) !==
     n ||
+  (process.argv.includes("--strict-metadata") && allMetadata !== n) ||
   (process.argv.includes("--strict-markdown") && counts.exactMarkdown !== n)
 )
   process.exitCode = 1;
