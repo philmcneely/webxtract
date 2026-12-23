@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const rows = [
   {"name": "Webxtract · rich", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
   {"name": "Webxtract · text", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95.0, "body": 90.85, "p50": 4.23, "p90": 10.99, "p95": 14.67},
-  {"name": "Firecrawl HTML", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 2.97, "p90": 7.64, "p95": 10.38},
+  {"name": "Firecrawl HTML(Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 2.97, "p90": 7.64, "p95": 10.38},
   {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.77, "p90": 28.43, "p95": 38.05},
   {"name": "Defuddle", "featured": false, "all": 50.67, "title": 87.32, "author": 65.45, "date": 85.0, "body": 91.41, "p50": 120.07, "p90": 334.65, "p95": 424.52},
   {"name": "Trafilatura", "featured": false, "all": 48.32, "title": 78.59, "author": 71.43, "date": 93.09, "body": 91.97, "p50": 18.48, "p90": 44.88, "p95": 64.26},
