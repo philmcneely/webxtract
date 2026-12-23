@@ -4,7 +4,7 @@
   "author": "Tae Kim <https://taekim.dev>",
   "type": "module",
   "license": "MIT",
-  "description": "Extract article text, metadata, Markdown and cleaned HTML locally with a small machine learning model.",
+  "description": "Extract article metadata and choose plain text, Markdown or cleaned HTML with a small local machine learning model.",
   "publishConfig": {
     "access": "public"
   },

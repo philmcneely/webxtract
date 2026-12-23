@@ -28,7 +28,7 @@
 
 ## Install
 
-These examples target Webxtract v0.0.5 for JavaScript and TypeScript. Check the [current npm version](https://www.npmjs.com/package/webxtract) before using `formats`. Python support is unreleased.
+[Webxtract v0.0.5](https://www.npmjs.com/package/webxtract/v/0.0.5) supports JavaScript and TypeScript. Python support is unreleased.
 
 ```sh
 npm install webxtract
