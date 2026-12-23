@@ -1,10 +1,12 @@
 import { extract } from "./webxtract.browser.mjs";
+import { marked } from "./vendor/marked.esm.js";
+import DOMPurify from "./vendor/purify.es.mjs";
 import sampleHtml from "./samples/articles.mjs";
 
 const $ = (id) => document.getElementById(id);
 
 const rows = [
-  {"name": "Webxtract · rich", "tip": "All three formats together, including images and code blocks.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
+  {"name": "Webxtract · all", "tip": "All three formats together, including images and code blocks.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.19, "p90": 18.96, "p95": 27.13},
   {"name": "Webxtract · text", "tip": "Extracts plain text, title, authors, and publication date.", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95.0, "body": 90.85, "p50": 4.23, "p90": 10.99, "p95": 14.67},
   {"name": "Firecrawl HTML(Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 2.97, "p90": 7.64, "p95": 10.38},
   {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.77, "p90": 28.43, "p95": 38.05},
@@ -140,17 +142,16 @@ const demo = $("demo");
 const input = $("fetch-url-input");
 const clear = demo.querySelector(".wx-clear");
 const link = demo.querySelector(".wx-link");
-const original = demo.querySelector(".wx-original");
 const examples = [...demo.querySelectorAll("[data-url]")];
 const notice = demo.querySelector(".wx-alert");
 const statusText = demo.querySelector(".wx-time");
 const check = demo.querySelector(".wx-status svg");
-const formatSelect = $("demo-formats");
-const view = $("demo-view");
-let output, loaded;
+const views = [...demo.querySelectorAll("button[data-view]")];
 const result = demo.querySelector(".wx-result");
-const json = $("demo-json");
-let pending;
+const reader = result.querySelector("article");
+const source = $("demo-source");
+const copy = $("copy-output");
+let output, pending, editTimer, copyTimer;
 
 function articleUrl(value) {
   if (!/^https?:\/\/\S+$/i.test(value)) return null;
@@ -174,7 +175,7 @@ function updateInput() {
 }
 
 function formatDate(value) {
-  if (!value) return "No date listed";
+  if (!value) return "";
   if (!/^\d{4}-\d{2}(-\d{2})?$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -186,34 +187,182 @@ function formatDate(value) {
   });
 }
 
-function renderArticle(article) {
-  const { title, authors, publishedAt, bodyText } = article;
-  demo.querySelector("h2").textContent = title || "Untitled";
-  demo.querySelector(".wx-author").textContent = authors?.join(", ") || "No byline";
-  demo.querySelector(".wx-date").textContent = formatDate(publishedAt);
-  const body = demo.querySelector(".wx-body");
-  body.hidden = body.previousElementSibling.hidden = !("bodyText" in article);
-  const paragraphs = (bodyText || "No article text found.").split(/\n{2,}/).filter(Boolean);
-  body.replaceChildren(...paragraphs.map((text) => {
-    const p = document.createElement("p");
-    p.textContent = text;
-    return p;
-  }));
-
-  output = article;
-  renderView();
+// Both renderers handle content from arbitrary sites. Only insert a sanitized
+// fragment, and resolve relative links against the article, never the demo.
+function renderBody(markup, url) {
+  const fragment = DOMPurify.sanitize(markup, {
+    RETURN_DOM_FRAGMENT: true,
+    ALLOWED_TAGS: [
+      "article", "section", "div", "span", "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6",
+      "a", "em", "strong", "b", "i", "u", "s", "del", "mark", "sub", "sup", "small", "q", "cite",
+      "ul", "ol", "li", "dl", "dt", "dd", "pre", "code", "kbd", "blockquote", "figure", "figcaption",
+      "img", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "details", "summary",
+    ],
+    ALLOWED_ATTR: ["href", "src", "alt", "title", "colspan", "rowspan", "start"],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+  for (const node of fragment.querySelectorAll("a, img")) {
+    const image = node.localName === "img";
+    const attr = image ? "src" : "href";
+    const value = node.getAttribute(attr);
+    const target = value && URL.canParse(value, url) && articleUrl(new URL(value, url).href);
+    if (!target) {
+      node.removeAttribute(attr);
+      if (image) node.replaceWith(node.alt);
+      continue;
+    }
+    if (image) {
+      node.loading = "lazy";
+      node.referrerPolicy = "no-referrer";
+      node.addEventListener("error", () => node.replaceWith(node.alt), { once: true });
+    } else {
+      node.target = "_blank";
+      node.rel = "noopener noreferrer";
+    }
+    node.setAttribute(attr, target);
+  }
+  return fragment;
 }
 
-function renderView() {
+const articleKeys = new Set(["title", "authors", "publishedAt", "bodyText", "markdown", "html"]);
+
+function highlightJson(article) {
+  // Tokenize serialized JSON so strings containing markup stay literal.
+  const json = JSON.stringify(article, null, 2);
+  const tokens = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
+  const fragment = document.createDocumentFragment();
+  let end = 0;
+  for (const match of json.matchAll(tokens)) {
+    const value = match[0];
+    fragment.append(json.slice(end, match.index));
+    end = match.index + value.length;
+    const span = document.createElement("span");
+    span.className = value.startsWith('"') ? (json[end] === ":" ? "json-key" : "json-string")
+      : /^[-\d]/.test(value) ? "json-number" : "json-literal";
+    // Only highlight top-level data, not repeated keys inside publisher metadata.
+    if (span.className === "json-key" && json.slice(match.index - 3, match.index) === "\n  "
+        && articleKeys.has(value.slice(1, -1))) {
+      span.classList.add("json-primary");
+    }
+    span.textContent = value;
+    fragment.append(span);
+  }
+  fragment.append(json.slice(end));
+  return fragment;
+}
+
+const sourcePane = source.parentElement;
+const body = reader.querySelector(".wx-body");
+let scrollMap;
+const mirrored = new Map();
+
+// A percentage alone drifts across images, code and long links. Match visible
+// blocks to their source text, then interpolate between successive matches.
+function measureScrollMap() {
+  const leftMax = sourcePane.scrollHeight - sourcePane.clientHeight;
+  const rightMax = reader.scrollHeight - reader.clientHeight;
+  const points = [[0, 0]];
+  if (!leftMax || !rightMax || !source.firstChild) return points;
+  const raw = source.firstChild;
+  const range = document.createRange();
+  // Align the passage at the center of each viewport, including stacked panes.
+  const center = pane => pane.getBoundingClientRect().top + pane.clientHeight / 2 - pane.scrollTop;
+  const leftOrigin = center(sourcePane);
+  const rightOrigin = center(reader);
+  let offset = 0;
+  for (const block of body.children) {
+    const prefix = block.textContent.trim().slice(0, 32);
+    if (prefix.length < 5) continue;
+    const index = raw.data.indexOf(prefix, offset);
+    if (index < 0) continue;
+    offset = index + prefix.length;
+    range.setStart(raw, index);
+    range.setEnd(raw, index + 1);
+    const left = range.getBoundingClientRect().top - leftOrigin;
+    const right = block.getBoundingClientRect().top - rightOrigin;
+    const prev = points.at(-1);
+    if (left > prev[0] + 32 && right > prev[1] + 32 && left < leftMax - 32 && right < rightMax - 32) {
+      points.push([left, right]);
+    }
+  }
+  points.push([leftMax, rightMax]);
+  return points;
+}
+
+const resize = new ResizeObserver(() => { scrollMap = null; });
+for (const element of [sourcePane, reader, body, source]) resize.observe(element);
+
+function syncScroll(event) {
+  if (!output || !["markdown", "html"].includes(result.dataset.view)) return;
+  const from = event.currentTarget;
+  const top = from.scrollTop;
+  // Ignore the event from our own write, but allow immediate direction changes.
+  const previous = mirrored.get(from);
+  mirrored.delete(from);
+  if (previous === top) return;
+  const i = from === sourcePane ? 0 : 1;
+  const to = i === 0 ? reader : sourcePane;
+  const points = scrollMap ??= measureScrollMap();
+  if (points.length < 2) return;
+  let k = 1;
+  while (k < points.length - 1 && points[k][i] < top) k++;
+  const a = points[k - 1], b = points[k];
+  const fraction = (top - a[i]) / (b[i] - a[i]);
+  // scrollTop can be fractional while scrollHeight and clientHeight are rounded.
+  to.scrollTop = top >= points.at(-1)[i] - 1
+    ? to.scrollHeight
+    : a[1 - i] + fraction * (b[1 - i] - a[1 - i]);
+  mirrored.set(to, to.scrollTop);
+}
+sourcePane.addEventListener("scroll", syncScroll);
+reader.addEventListener("scroll", syncScroll);
+
+function renderView(view) {
+  scrollMap = null;
+  mirrored.clear();
+  result.dataset.view = view;
+  for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
   if (!output) return;
-  const fields = view.value === "fields";
-  result.querySelector("dl").hidden = !fields;
-  json.hidden = fields;
-  // Display untrusted markup literally, including in Markdown view.
-  json.textContent = fields ? "" : view.value === "json"
-    ? JSON.stringify(output, null, 2) : output[view.value];
-  result.scrollTop = 0;
+  const { article, url } = output;
+  const preview = view === "preview";
+  const json = view === "json";
+  result.querySelector(".wx-source").hidden = preview;
+  result.querySelector(".wx-preview").hidden = json;
+  result.querySelector(".wx-preview .wx-caption").hidden = preview;
+  copy.textContent = "Copy";
+  source.replaceChildren();
+  if (!preview) {
+    $("source-label").textContent = json ? "JSON" : view === "html" ? "HTML source" : "Markdown source";
+    if (json) source.append(highlightJson(article));
+    else source.textContent = article[view] || "";
+    sourcePane.scrollTop = 0;
+  }
+  if (!json) {
+    reader.querySelector("h2").textContent = article.title || "Untitled";
+    reader.querySelector(".wx-byline").textContent = [
+      article.authors?.join(", "), formatDate(article.publishedAt),
+    ].filter(Boolean).join("  ·  ");
+    const markup = view === "markdown" ? marked.parse(article.markdown || "") : article.html;
+    body.replaceChildren(markup ? renderBody(markup, url) : article.bodyText || "No article text found.");
+    reader.scrollTop = 0;
+  }
+  result.hidden = false;
 }
+
+for (const button of views) {
+  button.addEventListener("click", () => renderView(button.dataset.view));
+}
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    copy.textContent = "Copied";
+  } catch {
+    copy.textContent = "Copy failed";
+  }
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => copy.textContent = "Copy", 1500);
+});
 
 async function loadPage(raw, signal) {
   if (!articleUrl(raw)) {
@@ -227,31 +376,33 @@ async function loadPage(raw, signal) {
   return { url: articleUrl(page.url) || raw, html: page.html };
 }
 
-async function runDemo(example, warmUp = false) {
+function resetDemo() {
+  clearTimeout(editTimer);
   pending?.abort();
+  pending = null;
+  output = null;
+  updateInput();
+  result.hidden = true;
+  result.setAttribute("aria-busy", "false");
+  check.setAttribute("hidden", "");
+  statusText.textContent = input.value ? "Ready" : "Paste an article URL";
+}
+
+async function runDemo(warmUp = false) {
+  resetDemo();
+  const raw = input.value.trim();
+  if (!raw) return;
+  const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
   pending = new AbortController();
   const { signal } = pending;
-  if (example) input.value = example.dataset.url;
-  updateInput();
-  const raw = input.value.trim();
-  const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
-  $("fetch-url-btn").disabled = true;
-  check.setAttribute("hidden", "");
   statusText.textContent = snapshot ? "Loading example…" : "Fetching article…";
   result.setAttribute("aria-busy", "true");
   result.hidden = false;
-  original.hidden = true;
-  output = null;
-  json.textContent = "";
-  result.querySelector("dl").hidden = true;
   try {
-    const { url, html } = loaded?.raw === raw ? loaded
-      : snapshot ? { url: raw, html: snapshot } : await loadPage(raw, signal);
+    const { url, html } = snapshot ? { url: raw, html: snapshot } : await loadPage(raw, signal);
     if (signal.aborted) return;
-    loaded = { raw, url, html };
     statusText.textContent = "Extracting…";
-    const formats = formatSelect.value.split(",");
-    // Preserve the demo's steady-state timing on first load.
+    const formats = ["text", "markdown", "html"];
     if (warmUp) await extract(html, { url, formats });
     if (signal.aborted) return;
     const start = performance.now();
@@ -261,9 +412,8 @@ async function runDemo(example, warmUp = false) {
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
-    renderArticle(article);
-    original.href = url;
-    original.hidden = false;
+    output = { article, url };
+    renderView(result.dataset.view);
     check.removeAttribute("hidden");
     statusText.textContent = "Extracted in " + ms.toFixed(1) + " ms";
   } catch (err) {
@@ -275,36 +425,26 @@ async function runDemo(example, warmUp = false) {
   } finally {
     if (!signal.aborted) {
       result.setAttribute("aria-busy", "false");
-      $("fetch-url-btn").disabled = false;
       pending = null;
     }
   }
 }
 
 input.addEventListener("focus", () => input.select());
-function onEdit() {
-  if (pending) {
-    pending.abort();
-    pending = null;
-    $("fetch-url-btn").disabled = false;
-    result.setAttribute("aria-busy", "false");
-    result.hidden = true;
-    statusText.textContent = "Ready";
-  }
-  updateInput();
-}
-input.addEventListener("input", onEdit);
+input.addEventListener("input", () => {
+  resetDemo();
+  if (articleUrl(input.value.trim())) editTimer = setTimeout(runDemo, 600);
+});
 input.addEventListener("paste", (event) => {
   const pasted = event.clipboardData?.getData("text/plain").trim();
-  if (!articleUrl(pasted)) return;
-  // A pasted article replaces the entire field, even with the caret inside a sample URL.
+  if (!pasted) return;
   event.preventDefault();
   input.value = pasted;
   runDemo();
 });
 clear.addEventListener("click", () => {
   input.value = "";
-  onEdit();
+  resetDemo();
   input.focus();
 });
 demo.querySelector("form").addEventListener("submit", (event) => {
@@ -312,16 +452,11 @@ demo.querySelector("form").addEventListener("submit", (event) => {
   runDemo();
 });
 for (const example of examples) {
-  example.addEventListener("click", () => runDemo(example));
+  example.addEventListener("click", () => {
+    input.value = example.dataset.url;
+    runDemo();
+  });
 }
-view.addEventListener("change", renderView);
-formatSelect.addEventListener("change", () => {
-  const formats = formatSelect.value.split(",");
-  for (const option of view.options) {
-    if (["markdown", "html"].includes(option.value)) option.disabled = !formats.includes(option.value);
-  }
-  view.value = formats.find((format) => format !== "text") || "fields";
-  if (input.value.trim()) runDemo();
-});
 
-runDemo(examples[0], true);
+input.value = examples[0].dataset.url;
+runDemo(true);

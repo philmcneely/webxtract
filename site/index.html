@@ -56,7 +56,7 @@
       <p class="subtitle">
         I trained a small model that extracts <span class="hl">title</span>, <span class="hl">authors</span>, <span class="hl">publication date</span>, and <span class="hl">article body</span> from HTML in 5.49&nbsp;ms median with text output using a <a class="dotted-link" href="#how-it-works">streaming tokenizer and quantized tree models</a>.
       </p>
-      <p class="subtitle">Get plain text by default. Request Markdown, cleaned HTML or both to include structured media. Rich extraction is experimental.</p>
+      <p class="subtitle">Get plain text by default. Request Markdown, cleaned HTML or both to include structured media. Markdown and HTML are experimental.</p>
       <p class="subtitle subtitle-secondary">
         Zero runtime dependencies, no jsdom, no LLM. Runs locally in Node, Edge workers, and browsers.
       </p>
@@ -85,10 +85,6 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
               </button>
             </div>
-            <button class="wx-run" id="fetch-url-btn" type="submit">
-              Extract
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
-            </button>
           </form>
           <div class="wx-alert" role="alert" hidden></div>
           <div class="wx-examples" role="group" aria-label="Example articles">
@@ -111,39 +107,35 @@
           </div>
         </div>
         <div class="wx-bar">
+          <div class="wx-views" role="group" aria-label="Output view">
+            <button type="button" data-view="preview" aria-pressed="true">Preview</button>
+            <button type="button" data-view="markdown" aria-pressed="false">Markdown</button>
+            <button type="button" data-view="html" aria-pressed="false">HTML</button>
+            <button type="button" data-view="json" aria-pressed="false">JSON</button>
+          </div>
           <span class="wx-status" role="status">
             <svg viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m5 12 4 4L19 6"/></svg>
             <span class="wx-time" title="Local extraction time, excluding download">Loading example…</span>
           </span>
-          <a class="wx-original" target="_blank" rel="noopener noreferrer" hidden>Original URL <span aria-hidden="true">↗</span></a>
-          <label>Formats
-            <select id="demo-formats">
-              <option value="text">Text</option>
-              <option value="markdown">Markdown</option>
-              <option value="html">HTML</option>
-              <option value="text,markdown">Text + Markdown</option>
-              <option value="text,html">Text + HTML</option>
-              <option value="markdown,html">Markdown + HTML</option>
-              <option value="text,markdown,html">All three</option>
-            </select>
-          </label>
-          <label>View
-            <select id="demo-view">
-              <option value="fields">Fields</option>
-              <option value="markdown" disabled>Markdown</option>
-              <option value="html" disabled>HTML</option>
-              <option value="json">JSON</option>
-            </select>
-          </label>
         </div>
-        <div class="wx-result" role="region" aria-label="Extraction result" tabindex="0" aria-busy="true">
-          <dl>
-            <dt>Title</dt><dd><h2></h2></dd>
-            <dt>Author</dt><dd class="wx-author"></dd>
-            <dt>Date</dt><dd class="wx-date"></dd>
-            <dt>Body</dt><dd class="wx-body"></dd>
-          </dl>
-          <pre id="demo-json" hidden></pre>
+        <div class="wx-result" data-view="preview" aria-busy="true" hidden>
+          <div class="wx-source" hidden>
+            <div class="wx-caption">
+              <span id="source-label"></span>
+              <button type="button" id="copy-output">Copy</button>
+            </div>
+            <pre tabindex="0" aria-labelledby="source-label"><code id="demo-source"></code></pre>
+          </div>
+          <div class="wx-preview">
+            <div class="wx-caption" hidden>Rendered preview</div>
+            <article tabindex="0" aria-label="Rendered article">
+              <header>
+                <h2></h2>
+                <p class="wx-byline"></p>
+              </header>
+              <div class="wx-body"></div>
+            </article>
+          </div>
         </div>
         <span class="wx-corners" aria-hidden="true"></span>
       </div>
@@ -169,7 +161,7 @@ console.log(article.isArticle, article.bodyText, article.bodyConfidence)
 <span class="sk">const</span> post = <span class="sk">await</span> <span class="sf">extract</span>(html, { url, formats: [<span class="ss">'markdown'</span>] })
 console.log(post.markdown, post.images, post.wordCount)
 
-<span class="sc">// Rich · all three formats</span>
+<span class="sc">// All three formats</span>
 <span class="sk">const</span> page = <span class="sk">await</span> <span class="sf">extract</span>(html, {
   url, formats: [<span class="ss">'text'</span>, <span class="ss">'markdown'</span>, <span class="ss">'html'</span>]
 })
