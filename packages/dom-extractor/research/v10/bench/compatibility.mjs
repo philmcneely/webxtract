@@ -30,4 +30,23 @@ function plain(markdown, isHtml = false) {
   visit(doc.body);
   return out.join("").replace(/\s+/gu, " ").trim();
 }
-export { plain };
+function tokens(s) {
+  return String(s || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) || [];
+}
+function f1Tokens(a, b) {
+  const count = new Map();
+  for (const word of a) count.set(word, (count.get(word) || 0) + 1);
+  let hits = 0;
+  for (const word of b) {
+    const left = count.get(word);
+    if (left) {
+      hits++;
+      count.set(word, left - 1);
+    }
+  }
+  return hits ? (2 * hits) / (a.length + b.length) : 0;
+}
+export { plain, tokens, f1Tokens };

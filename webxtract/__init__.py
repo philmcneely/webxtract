@@ -9,11 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from eng_universe.extraction.v2.runtime import (
-    ExtractedArticle,
-    V2Extractor as _LegacyV2Extractor,
-)
-from webxtract._tiny import TinyModel, extract_with_tiny
+from webxtract._tiny import ExtractedArticle, TinyModel, extract_with_tiny
 
 __version__ = "0.0.2"
 model_version = f"webxtract-{__version__}"
@@ -44,11 +40,6 @@ def _load_tiny(path: Path) -> TinyModel:
     return TinyModel(path.read_bytes())
 
 
-@lru_cache(maxsize=1)
-def _load_legacy_npz(path: Path) -> _LegacyV2Extractor:
-    return _LegacyV2Extractor(path)
-
-
 def _validate_html(html: Any) -> str:
     if not isinstance(html, str):
         raise ExtractError("invalidInput", "html must be a string")
@@ -71,20 +62,15 @@ def extract(
 
     Uses the bundled Tiny v9 checkpoint (``tiny.bin``) by default. Pass
     ``bundle_path`` (or set ``WEBXTRACT_CHECKPOINT``) to load a custom
-    ``.bin`` or legacy ``.npz`` checkpoint.
+    ``.bin`` checkpoint.
     """
     valid_html = _validate_html(html)
     if url is not None and not isinstance(url, str):
         raise TypeError("url must be a string or None")
 
     checkpoint = bundle_path or os.environ.get("WEBXTRACT_CHECKPOINT")
-    if checkpoint:
-        cp_path = Path(checkpoint).expanduser().resolve()
-        if cp_path.suffix == ".npz":
-            return _load_legacy_npz(cp_path).extract(valid_html, url=url)
-        return extract_with_tiny(valid_html, _load_tiny(cp_path), url=url)
-
-    return extract_with_tiny(valid_html, _load_tiny(_DEFAULT_TINY_WEIGHTS), url=url)
+    cp_path = Path(checkpoint).expanduser().resolve() if checkpoint else _DEFAULT_TINY_WEIGHTS
+    return extract_with_tiny(valid_html, _load_tiny(cp_path), url=url)
 
 
 def extract_many(

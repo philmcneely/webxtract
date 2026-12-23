@@ -86,7 +86,6 @@ for line in open(sys.argv[1]):
                 html=title + markup,
                 body=" ".join(target),
                 source="fragment",
-                intact=not mixed,
             )
         )
     )

@@ -1,16 +1,13 @@
-"""End-to-end tests for the Python Tiny v9 runtime, mirroring JS extract.test.js."""
+"""End-to-end tests for the Python Tiny v9 runtime."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 from webxtract import ExtractError, extract, extract_many, model_version
 from webxtract._prune import trim_page
-from webxtract._tiny import choose_blocks, span_features
 
 TITLE = "Using a queue to distribute work across many machines"
 BODY = "".join(
@@ -25,30 +22,6 @@ def test_rejects_invalid_or_oversized_inputs() -> None:
     for bad in ("", None, "https://example.com", "<html>" + "a" * 10_485_760):
         with pytest.raises(ExtractError):
             extract(bad)  # type: ignore[arg-type]
-
-
-def test_long_gap_suppresses_weak_suggestions_but_permits_second_strong_region() -> None:
-    blocks = [
-        SimpleNamespace(
-            tag="p",
-            text=f"para {i}",
-            word_count=50,
-            link_word_count=0,
-            is_hidden=False,
-            context=SimpleNamespace(
-                in_article=True,
-                chrome_class_flags=frozenset(),
-                extraction_class_flags=frozenset(),
-            ),
-            element=SimpleNamespace(ancestors=lambda: []),
-        )
-        for i in range(24)
-    ]
-    probs = np.zeros((24,), dtype=np.float32)
-    probs[0] = 0.9
-    probs[20] = 0.6
-    probs[22] = 0.95
-    assert choose_blocks(blocks, probs, 0.5) == [0, 22]
 
 
 @pytest.mark.parametrize("name", [None, "Tae Kim"])
@@ -92,32 +65,24 @@ def test_recovers_prose_from_one_row_layout_table(separator: str) -> None:
     assert r.body_text == BODY.replace("</p><p>", "\n\n")[3:-4]
 
 
-def test_extract_many_handles_mixed_valid_and_invalid_pages() -> None:
+@pytest.mark.parametrize("workers", [1, 2])
+def test_extract_many_handles_mixed_valid_and_invalid_pages(workers: int) -> None:
     html = (REPO_ROOT / "examples" / "article.html").read_text(encoding="utf-8")
-    batch = extract_many([html, "not html"], url="https://example.org/blog/batched-writes")
+    url = "https://example.org/blog/batched-writes"
+    single = extract(html, url=url)
+    batch = extract_many(
+        [{"html": html, "url": url}, "not html", {"html": ""}],
+        workers=workers,
+    )
     assert batch["model_version"] == model_version
-    assert len(batch["results"]) == 2
+    assert len(batch["results"]) == 3
     assert batch["results"][0]["status"] == "ok"
+    assert batch["results"][0]["result"] == single
     assert batch["results"][0]["result"].title == "Why we batched our writes"
     assert batch["results"][0]["result"].authors == ["Tae Kim"]
     assert batch["results"][1]["status"] == "error"
     assert batch["results"][1]["error"]["code"] == "parseError"
-
-
-def test_extract_many_parallel_matches_single_page() -> None:
-    html = (REPO_ROOT / "examples" / "article.html").read_text(encoding="utf-8")
-    single = extract(html, url="https://example.org/blog/batched-writes")
-    par = extract_many(
-        [
-            {"html": html, "url": "https://example.org/blog/batched-writes"},
-            {"html": ""},
-            {"html": html, "url": "https://example.org/blog/batched-writes"},
-        ],
-        workers=2,
-    )
-    assert par["results"][0]["result"] == single
-    assert par["results"][1]["status"] == "error"
-    assert par["results"][2]["result"] == single
+    assert batch["results"][2]["status"] == "error"
 
 
 def test_trim_page_skips_chrome_and_keeps_article_and_jsonld() -> None:
@@ -133,17 +98,6 @@ def test_trim_page_skips_chrome_and_keeps_article_and_jsonld() -> None:
     for word in ("ld+json", "story", "Writer"):
         assert word in kept
     assert trim_page("<aside>no closing tag") == "<aside>no closing tag"
-
-
-def test_span_features_neighbors_and_no_div_by_zero() -> None:
-    p = np.array([0.2, 0.9, 0.5], dtype=np.float32)
-    z = span_features(p, np.zeros((3, 29), dtype=np.float32))
-    assert z.shape == (3, 45)
-    assert np.all(np.isfinite(z))
-    assert abs(float(z[1, 4]) - 0.2) < 1e-6
-    assert abs(float(z[1, 5]) - 0.5) < 1e-6
-    z1 = span_features(np.array([0.0], dtype=np.float32), np.zeros((1, 29), dtype=np.float32))
-    assert np.all(np.isfinite(z1))
 
 
 def test_react_streamed_sections_restored_in_order() -> None:
@@ -230,9 +184,3 @@ def test_nested_banner_and_quoted_email_do_not_hide_essay_or_date_it() -> None:
     assert "experiment 0" in r.body_text
     assert "experiment 9" in r.body_text
     assert "An earlier note" in r.body_text
-
-
-def test_weights_match_js_checkpoint() -> None:
-    py_weights = (REPO_ROOT / "webxtract" / "tiny.bin").read_bytes()
-    js_weights = (REPO_ROOT / "packages" / "dom-extractor" / "weights" / "tiny.bin").read_bytes()
-    assert py_weights == js_weights

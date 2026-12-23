@@ -9,9 +9,8 @@ all four V2 semantic extraction tasks:
 4. :func:`extract_author_candidates` -> :class:`AuthorInputs`
 
 Every function relies exclusively on Python stdlib + NumPy + the V2 core modules
-(:mod:`html_tree`, :mod:`metadata`, :mod:`dates`, :mod:`author_text`,
-:mod:`text_hash`) so the entire feature pipeline is fast (< 15 ms/page) and
-straightforward to port bit-for-bit to JavaScript.
+(:mod:`html_tree`, :mod:`metadata`, :mod:`dates`, :mod:`author_text`) so the
+entire feature pipeline is fast (< 15 ms/page).
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import unquote, urlparse
 
@@ -47,381 +46,45 @@ from eng_universe.extraction.v2.html_tree import (
     NON_VISIBLE_TAGS,
     AtomicBlock,
     Node,
+    _join_spaced_chunks,
 )
 from eng_universe.extraction.v2.metadata import PageMetadata, strip_site_name
-from eng_universe.extraction.v2.text_hash import hash_text_batch, hash_text_tokens, hash_tokens
 
 __all__ = [
-    "AUTHOR_CONTEXT_BUCKETS",
     "AUTHOR_FEATURE_DIM",
-    "AUTHOR_FEATURE_NAMES",
-    "AUTHOR_NAME_BUCKETS",
-    "AUTHOR_TOKEN_LEN",
     "AuthorCandidate",
     "AuthorInputs",
     "BODY_FEATURE_DIM",
-    "BODY_FEATURE_NAMES",
-    "BODY_TEXT_BUCKETS",
-    "BODY_TOKEN_LEN",
     "BodyInputs",
-    "DATE_CONTEXT_BUCKETS",
     "DATE_FEATURE_DIM",
-    "DATE_FEATURE_NAMES",
-    "DATE_TOKEN_LEN",
     "DateCandidate",
     "DateInputs",
     "MAX_AUTHOR_CANDIDATES",
     "MAX_DATE_CANDIDATES",
     "MAX_TITLE_CANDIDATES",
-    "PAGE_FEATURE_DIM",
-    "PAGE_FEATURE_NAMES",
     "PageContext",
     "TITLE_FEATURE_DIM",
-    "TITLE_FEATURE_NAMES",
-    "TITLE_TEXT_BUCKETS",
-    "TITLE_TOKEN_LEN",
     "TitleCandidate",
     "TitleInputs",
+    "attach_stage1_author_features",
     "build_page_context",
     "extract_author_candidates",
     "extract_body_features",
     "extract_date_candidates",
     "extract_title_candidates",
-    "text_similarity_features",
     "token_f1",
     "url_slug_tokens",
 ]
 
-# ---------------------------------------------------------------------------
-# Hash bucket & token length constants (shared by Python training & JS runtime)
-# ---------------------------------------------------------------------------
-
-BODY_TEXT_BUCKETS = 4096
-BODY_TOKEN_LEN = 16
-
-TITLE_TEXT_BUCKETS = 2048
-TITLE_TOKEN_LEN = 16
 MAX_TITLE_CANDIDATES = 64
-
-DATE_CONTEXT_BUCKETS = 2048
-DATE_TOKEN_LEN = 16
 MAX_DATE_CANDIDATES = 64
-
-AUTHOR_NAME_BUCKETS = 4096
-AUTHOR_CONTEXT_BUCKETS = 4096
-AUTHOR_TOKEN_LEN = 16
 MAX_AUTHOR_CANDIDATES = 64
 
-# ---------------------------------------------------------------------------
-# Ordered feature schemas (model inputs match these indices exactly)
-# ---------------------------------------------------------------------------
-
-PAGE_FEATURE_NAMES: tuple[str, ...] = (
-    "log_total_words",
-    "log_total_blocks",
-    "overall_link_word_ratio",
-    "prose_block_fraction",
-    "log_max_contiguous_prose_words",
-    "log_longest_p_words",
-    "log_median_p_words",
-    "log_num_prose_blocks_ge_20w",
-    "log_num_h1",
-    "log_num_h2_h3",
-    "log_num_article_tags",
-    "log_num_time_tags",
-    "log_repeated_card_count",
-    "card_heading_link_fraction",
-    "og_type_is_article",
-    "has_jsonld_article",
-    "has_jsonld_author",
-    "has_jsonld_date",
-    "has_meta_pub_date",
-    "url_looks_like_listing",
-    "log_best_h1_words",
-    "first_prose_pos",
-    "text_to_link_ratio",
-    "p_to_a_ratio",
-)
-PAGE_FEATURE_DIM = len(PAGE_FEATURE_NAMES)
-
-BODY_FEATURE_NAMES: tuple[str, ...] = (
-    # Tag indicators (13)
-    "tag_p",
-    "tag_h1",
-    "tag_h2",
-    "tag_h3",
-    "tag_h4_6",
-    "tag_pre",
-    "tag_blockquote",
-    "tag_li",
-    "tag_table",
-    "tag_figcaption",
-    "tag_div_section",
-    "tag_inline",
-    "tag_dt_dd",
-    # Length & prose density (11)
-    "log_chars",
-    "log_words",
-    "chars_per_word",
-    "log_sentences",
-    "punctuation_ratio",
-    "digit_ratio",
-    "upper_ratio",
-    "link_word_fraction",
-    "log_link_count",
-    "is_single_link",
-    "has_code_tag",
-    # Soft structural context flags (21)
-    "in_article",
-    "in_main",
-    "in_header",
-    "in_footer",
-    "in_aside",
-    "in_nav",
-    "in_form",
-    "in_code",
-    "in_button",
-    "is_hidden",
-    "is_sr_only",
-    "chrome_nav_menu",
-    "chrome_related_promo",
-    "chrome_footer_legal",
-    "chrome_comment_box",
-    "chrome_share_social",
-    "chrome_subscribe_form",
-    "chrome_bio_author",
-    "chrome_pagination",
-    "extraction_content",
-    "extraction_meta",
-    # Position & DOM geometry (6)
-    "dom_depth_norm",
-    "relative_block_pos",
-    "relative_word_pos",
-    "dist_from_best_heading_blocks",
-    "before_best_heading",
-    "is_best_heading_block",
-    # Neighbor / local window features (8)
-    "prev3_mean_log_words",
-    "next3_mean_log_words",
-    "prev3_link_density",
-    "next3_link_density",
-    "prev3_prose_frac",
-    "next3_prose_frac",
-    "log_same_parent_siblings",
-    "in_repeated_card_grid",
-    # Metadata & boilerplate cues (9)
-    "f1_with_best_title",
-    "f1_with_og_title",
-    "contains_date_mention",
-    "looks_like_byline",
-    "looks_like_copyright_or_legal",
-    "looks_like_cta_or_subscribe",
-    "looks_like_prev_next_nav",
-    "looks_like_share_or_tags",
-    "is_reading_time_only",
-    "in_secondary_post_article",
-)
-BODY_FEATURE_DIM = len(BODY_FEATURE_NAMES)
-
-TITLE_FEATURE_NAMES: tuple[str, ...] = (
-    # Provenance & tag (12)
-    "seen_visible",
-    "seen_in_head",
-    "best_tag_is_h1",
-    "best_tag_is_h2",
-    "best_tag_is_h3",
-    "best_tag_is_other",
-    "has_headline_attr",
-    "has_title_class",
-    "is_first_h1",
-    "is_first_heading",
-    "is_inside_link",
-    "is_link_to_home",
-    # Structural context (9)
-    "in_header",
-    "in_main",
-    "in_article",
-    "in_nav",
-    "in_footer",
-    "in_aside",
-    "in_related",
-    "in_repeated_card",
-    "is_hidden",
-    # Position & size (6)
-    "rel_pos",
-    "dom_depth_norm",
-    "log_words",
-    "log_chars",
-    "upper_ratio",
-    "ends_with_period_or_punct",
-    # Metadata & URL agreement (9)
-    "f1_og_title",
-    "f1_og_stripped",
-    "f1_page_title_stripped",
-    "f1_twitter_title",
-    "f1_jsonld_headline",
-    "f1_url_slug",
-    "containment_in_head_title",
-    "matches_site_name",
-    "is_short_brand_like",
-    # Local prose & metadata context (5)
-    "log_prose_words_after",
-    "log_prose_words_before",
-    "before_main_prose",
-    "has_byline_or_date_nearby",
-    "log_sighting_count",
-    # Page context (3)
-    "log_num_candidates_on_page",
-    "page_link_word_ratio",
-    "log_page_max_prose_words",
-)
-TITLE_FEATURE_DIM = len(TITLE_FEATURE_NAMES)
-
-DATE_FEATURE_NAMES: tuple[str, ...] = (
-    # Sighting & attribute provenance (12)
-    "log_visible_mentions",
-    "in_time_tag",
-    "has_datetime_attr",
-    "has_data_date_attr",
-    "has_itemprop_published",
-    "has_itemprop_modified",
-    "in_head_meta_pub",
-    "in_head_jsonld_pub",
-    "in_body_jsonld_pub",
-    "in_meta_or_jsonld_mod",
-    "jsonld_pub_eq_mod",
-    "matches_url_date",
-    # Visible DOM context (12)
-    "visible_in_article",
-    "visible_in_main",
-    "visible_in_header",
-    "visible_in_footer",
-    "visible_in_aside",
-    "visible_in_sidebar",
-    "visible_in_nav",
-    "visible_in_related",
-    "visible_in_repeated_card",
-    "visible_in_code",
-    "visible_in_headline",
-    "visible_in_author_elem",
-    # Position & layout (6)
-    "min_block_dist_to_title_norm",
-    "before_title",
-    "after_title",
-    "before_main_prose",
-    "after_main_prose",
-    "rel_pos",
-    # Linguistic & format cues (10)
-    "has_published_cue",
-    "has_updated_cue",
-    "has_copyright_cue",
-    "has_reading_time_cue",
-    "has_byline_cue",
-    "is_press_dateline",
-    "is_ambiguous_numeric",
-    "is_epoch_ms",
-    "is_textless_time",
-    "in_editors_note",
-    # Cross-candidate & metadata agreement (6)
-    "agrees_with_head_pub_exact",
-    "agrees_with_head_pub_1d",
-    "has_any_visible_date_on_page",
-    "log_total_unique_dates_on_page",
-    "is_earliest_date",
-    "is_latest_date",
-    # Additional context & page stats (6)
-    "seen_visible",
-    "jsonld_article_matches_page",
-    "visible_is_hidden",
-    "log_page_time_tag_count",
-    "page_link_word_ratio",
-    "log_page_max_prose_words",
-)
-DATE_FEATURE_DIM = len(DATE_FEATURE_NAMES)
-
-AUTHOR_FEATURE_NAMES: tuple[str, ...] = (
-    # Visible DOM provenance (14)
-    "seen_visible",
-    "log_visible_sightings",
-    "has_rel_author",
-    "has_itemprop_author",
-    "has_author_class_or_id",
-    "has_byline_class_or_id",
-    "has_meta_class_or_id",
-    "has_author_href",
-    "has_social_profile_href",
-    "in_link",
-    "in_address_or_dl",
-    "in_button",
-    "in_heading_tag",
-    "in_avatar_or_bio_block",
-    # Structured metadata provenance (10)
-    "in_jsonld_head",
-    "in_jsonld_body",
-    "jsonld_is_person",
-    "jsonld_is_org",
-    "jsonld_has_url",
-    "jsonld_article_matches_page",
-    "in_meta_author",
-    "in_article_author",
-    "in_twitter_data",
-    "meta_in_head",
-    # Cross-source & page-level signals (5)
-    "seen_both_visible_and_meta",
-    "has_strong_visible_author_on_page",
-    "meta_only_while_visible_author_exists",
-    "matches_site_name",
-    "f1_with_best_title",
-    # Structural context of best visible sighting (10)
-    "in_article",
-    "in_main",
-    "in_header",
-    "in_footer",
-    "in_aside",
-    "in_nav",
-    "in_related",
-    "in_comment",
-    "in_repeated_card",
-    "is_hidden",
-    # Position & proximity (7)
-    "rel_pos",
-    "dist_to_title_norm",
-    "before_title",
-    "dist_to_nearest_date_norm",
-    "before_main_prose",
-    "after_main_prose",
-    "near_prose_end",
-    # Span cleaning cues (7)
-    "had_by_prefix",
-    "had_role_suffix",
-    "had_embedded_date",
-    "had_reading_time",
-    "had_handle",
-    "had_secondary_credit",
-    "is_org_like",
-    # Name morphology & peer group (9)
-    "word_count_norm",
-    "char_count_norm",
-    "is_two_to_three_words",
-    "is_single_word",
-    "all_words_titlecase",
-    "has_digit",
-    "has_non_ascii_letter",
-    "log_group_size",
-    "log_num_candidates_on_page",
-    # Relative-to-article, secondary-role, UI/CTA, peer-group & explicit-label signals (8)
-    "dist_from_prose_start_norm",
-    "is_pure_secondary_role_card",
-    "is_ui_or_cta_phrase",
-    "shares_block_with_strong_author",
-    "is_category_or_tag_href",
-    "has_explicit_author_label",
-    "is_pure_role_or_dept_phrase",
-    "has_longer_same_person_on_page",
-)
-AUTHOR_FEATURE_DIM = len(AUTHOR_FEATURE_NAMES)
+BODY_FEATURE_DIM = 69
+TITLE_FEATURE_DIM = 44
+DATE_FEATURE_DIM = 52
+AUTHOR_FEATURE_DIM = 70
 AUTHOR_STAGE1_EXTRA_DIM = 10
-AUTHOR_STAGE2_FEATURE_DIM = AUTHOR_FEATURE_DIM + AUTHOR_STAGE1_EXTRA_DIM
 
 # ---------------------------------------------------------------------------
 # Compiled regexes & lookup sets
@@ -848,7 +511,6 @@ class BodyInputs:
 
     blocks: list[AtomicBlock]
     block_features: np.ndarray
-    block_text_tokens: np.ndarray
     page_features: np.ndarray
     page_context: PageContext
 
@@ -871,7 +533,6 @@ class TitleInputs:
 
     candidates: list[TitleCandidate]
     features: np.ndarray
-    text_tokens: np.ndarray
     page_context: PageContext
 
 
@@ -892,7 +553,6 @@ class DateInputs:
 
     candidates: list[DateCandidate]
     features: np.ndarray
-    context_tokens: np.ndarray
     page_context: PageContext
 
 
@@ -913,8 +573,6 @@ class AuthorInputs:
 
     candidates: list[AuthorCandidate]
     features: np.ndarray
-    name_tokens: np.ndarray
-    context_tokens: np.ndarray
     page_context: PageContext
 
 
@@ -947,6 +605,20 @@ def _make_token_bag(text: str | None) -> _TokenBag | None:
     return _TokenBag(tokens=tuple(toks), counts=Counter(toks), length=len(toks))
 
 
+def _bag_overlap(ta: list[str], bag: _TokenBag) -> int:
+    b_counts = bag.counts
+    seen_used: dict[str, int] = {}
+    overlap = 0
+    for w in ta:
+        avail = b_counts.get(w)
+        if avail:
+            used = seen_used.get(w, 0)
+            if used < avail:
+                seen_used[w] = used + 1
+                overlap += 1
+    return overlap
+
+
 def _token_f1_bag(text: str | None, bag: _TokenBag | None) -> float:
     if not text or bag is None:
         return 0.0
@@ -956,32 +628,8 @@ def _token_f1_bag(text: str | None, bag: _TokenBag | None) -> float:
     la = len(ta)
     if la == bag.length and tuple(ta) == bag.tokens:
         return 1.0
-    b_counts = bag.counts
-    # Fast overlap without allocating a Counter for short/disjoint strings.
-    seen_used: dict[str, int] | None = None
-    overlap = 0
-    for w in ta:
-        avail = b_counts.get(w)
-        if avail:
-            if avail == 1:
-                if seen_used is None:
-                    seen_used = {w: 1}
-                    overlap += 1
-                elif w not in seen_used:
-                    seen_used[w] = 1
-                    overlap += 1
-            else:
-                if seen_used is None:
-                    seen_used = {w: 1}
-                    overlap += 1
-                else:
-                    used = seen_used.get(w, 0)
-                    if used < avail:
-                        seen_used[w] = used + 1
-                        overlap += 1
-    if overlap == 0:
-        return 0.0
-    return (2.0 * overlap) / (la + bag.length)
+    overlap = _bag_overlap(ta, bag)
+    return (2.0 * overlap) / (la + bag.length) if overlap else 0.0
 
 
 def _sim_features_bag(text: str | None, bag: _TokenBag | None) -> tuple[float, float, float]:
@@ -993,16 +641,7 @@ def _sim_features_bag(text: str | None, bag: _TokenBag | None) -> tuple[float, f
     la = len(ta)
     if la == bag.length and tuple(ta) == bag.tokens:
         return 1.0, 1.0, 1.0
-    b_counts = bag.counts
-    seen_used: dict[str, int] = {}
-    overlap = 0
-    for w in ta:
-        avail = b_counts.get(w, 0)
-        if avail:
-            used = seen_used.get(w, 0)
-            if used < avail:
-                seen_used[w] = used + 1
-                overlap += 1
+    overlap = _bag_overlap(ta, bag)
     if overlap == 0:
         return 0.0, 0.0, 0.0
     return (2.0 * overlap) / (la + bag.length), overlap / la, 0.0
@@ -1030,17 +669,7 @@ def _char_class_stats(text: str) -> tuple[int, int, int, int]:
     nb = len(b)
     digit_cnt = nb - len(b.translate(None, _B_DIGITS))
     punct_cnt = nb - len(b.translate(None, _B_PUNCT))
-    if nb * 2 >= len(text):
-        alpha_cnt = nb - len(b.translate(None, _B_ASCII_ALPHA))
-        upper_cnt = nb - len(b.translate(None, _B_ASCII_UPPER))
-        return alpha_cnt, upper_cnt, digit_cnt, punct_cnt
-    alpha_cnt = 0
-    upper_cnt = 0
-    for ch in text:
-        if ch.isalpha():
-            alpha_cnt += 1
-            if ch.isupper():
-                upper_cnt += 1
+    alpha_cnt, upper_cnt = _alpha_upper_counts(text)
     return alpha_cnt, upper_cnt, digit_cnt, punct_cnt
 
 
@@ -1055,40 +684,7 @@ def _has_any_alpha(text: str) -> bool:
 
 def token_f1(a: str | None, b: str | None) -> float:
     """Compute NFKC-normalized lowercase alphanumeric word-multiset F1 in ``[0, 1]``."""
-    if not a or not b:
-        return 0.0
-    ta = _alnum_tokens(a)
-    tb = _alnum_tokens(b)
-    if not ta or not tb:
-        return 0.0
-    if ta == tb:
-        return 1.0
-    ca = Counter(ta)
-    cb = Counter(tb)
-    overlap = sum((ca & cb).values())
-    if overlap == 0:
-        return 0.0
-    return (2.0 * overlap) / (len(ta) + len(tb))
-
-
-def text_similarity_features(a: str | None, b: str | None) -> tuple[float, float, float]:
-    """Return ``(token_f1, containment_a_in_b, exact_norm_match)`` between two strings."""
-    if not a or not b:
-        return 0.0, 0.0, 0.0
-    ta = _alnum_tokens(a)
-    tb = _alnum_tokens(b)
-    if not ta or not tb:
-        return 0.0, 0.0, 0.0
-    if ta == tb:
-        return 1.0, 1.0, 1.0
-    ca = Counter(ta)
-    cb = Counter(tb)
-    overlap = sum((ca & cb).values())
-    if overlap == 0:
-        return 0.0, 0.0, 0.0
-    f1 = (2.0 * overlap) / (len(ta) + len(tb))
-    containment = overlap / len(ta)
-    return f1, containment, 0.0
+    return _token_f1_bag(a, _make_token_bag(b))
 
 
 def url_slug_tokens(url: str | None) -> list[str]:
@@ -1241,38 +837,10 @@ def _clean_heading_text(node: Node) -> str:
                     walk(child)
 
     walk(node)
-    text = re.sub(r"\s+", " ", " ".join(c.strip() for c in chunks if c and c.strip())).strip()
-    # Preserve tight punctuation spacing by falling back to clean join if chunks exist.
-    if chunks:
-        # Join carefully using punctuation rules similar to spaced_text.
-        out: list[str] = []
-        for raw in chunks:
-            collapsed = re.sub(r"\s+", " ", raw)
-            if not collapsed:
-                continue
-            if not out:
-                s = collapsed.lstrip()
-                if s:
-                    out.append(s)
-                continue
-            prev = out[-1]
-            if prev.endswith(" ") or collapsed.startswith(" "):
-                if prev.endswith(" ") and collapsed.startswith(" "):
-                    collapsed = collapsed[1:]
-                if collapsed:
-                    out.append(collapsed)
-            else:
-                if collapsed[0] in ",.;:!?)]}" or prev[-1] in "([{":
-                    out.append(collapsed)
-                else:
-                    out.append(" ")
-                    out.append(collapsed)
-        text = "".join(out).strip()
-
+    text = _join_spaced_chunks(chunks) if chunks else node.spaced_text()
     if not text:
         text = node.spaced_text()
-    text = _TRAILING_DECORATIVE_GLYPH_RE.sub("", text).strip()
-    return text
+    return _TRAILING_DECORATIVE_GLYPH_RE.sub("", text).strip()
 
 
 def _build_node_block_index(blocks: list[AtomicBlock]) -> tuple[dict[int, int], list[int]]:
@@ -1344,9 +912,7 @@ def _detect_repeated_cards(
         return 0, 0.0, frozenset(), []
 
     # Per-candidate-card-item stats accumulated from blocks.
-    # Keyed by item node_id -> [node, words, block_count, link_count, heading_count, linked_heading_count, has_date]
     item_stats: dict[int, list[int]] = {}
-    item_nodes: dict[int, Node] = {}
     parent_to_items: dict[int, dict[tuple[str, str], list[int]]] = {}
 
     for b in blocks:
@@ -1369,7 +935,6 @@ def _detect_repeated_cards(
                 if st is None:
                     st = [0, 0, 0, 0, 0, 0]
                     item_stats[nid] = st
-                    item_nodes[nid] = cur
                     cls = cur.attrs.get("class", "").strip()
                     sig = (cur.tag, cls)
                     parent_to_items.setdefault(cur.parent.node_id, {}).setdefault(sig, []).append(nid)
@@ -1444,7 +1009,6 @@ def _find_main_prose_span(
     block_in_card: list[bool],
 ) -> tuple[int, int, int]:
     """Return ``(prose_start_idx, prose_end_idx, max_contiguous_prose_words)``."""
-    n = len(blocks)
     best_words = 0
     best_start = -1
     best_end = -1
@@ -1774,7 +1338,6 @@ def extract_body_features(
         return BodyInputs(
             blocks=blocks,
             block_features=np.zeros((0, BODY_FEATURE_DIM), dtype=np.float32),
-            block_text_tokens=np.zeros((0, BODY_TOKEN_LEN), dtype=np.int32),
             page_features=ctx_page.page_features,
             page_context=ctx_page,
         )
@@ -1845,13 +1408,11 @@ def extract_body_features(
         return False
 
     rows: list[list[float]] = []
-    block_texts: list[str] = []
     _log1p = math.log1p
 
     for i, b in enumerate(blocks):
         tag = b.tag
         text = b.text
-        block_texts.append(text)
         wc = b.word_count
         cc = b.char_count
         ctx = b.context
@@ -2003,18 +1564,10 @@ def extract_body_features(
         )
 
     feats = np.array(rows, dtype=np.float32)
-    tokens = hash_text_batch(
-        block_texts,
-        num_buckets=BODY_TEXT_BUCKETS,
-        max_tokens=BODY_TOKEN_LEN,
-        char_ngrams=(3,),
-        include_words=True,
-    )
 
     return BodyInputs(
         blocks=blocks,
         block_features=feats,
-        block_text_tokens=tokens,
         page_features=ctx_page.page_features,
         page_context=ctx_page,
     )
@@ -2440,7 +1993,6 @@ def extract_title_candidates(
         return TitleInputs(
             candidates=[],
             features=np.zeros((0, TITLE_FEATURE_DIM), dtype=np.float32),
-            text_tokens=np.zeros((0, TITLE_TOKEN_LEN), dtype=np.int32),
             page_context=ctx_page,
         )
 
@@ -2461,7 +2013,6 @@ def extract_title_candidates(
 
     feats = np.zeros((num_cands, TITLE_FEATURE_DIM), dtype=np.float32)
     candidates: list[TitleCandidate] = []
-    title_texts: list[str] = []
     log_num_cands = math.log1p(num_cands)
     log_max_prose = math.log1p(ctx_page.max_contiguous_prose_words)
 
@@ -2567,20 +2118,9 @@ def extract_title_candidates(
         feats[i, 42] = ctx_page.overall_link_word_ratio
         feats[i, 43] = log_max_prose
 
-        title_texts.append(a.text)
-
-    text_tokens = hash_text_batch(
-        title_texts,
-        num_buckets=TITLE_TEXT_BUCKETS,
-        max_tokens=TITLE_TOKEN_LEN,
-        char_ngrams=(3, 4),
-        include_words=True,
-    )
-
     return TitleInputs(
         candidates=candidates,
         features=feats,
-        text_tokens=text_tokens,
         page_context=ctx_page,
     )
 
@@ -2639,7 +2179,6 @@ class _DateAccum:
     is_epoch_ms: bool = False
     is_textless_time: bool = False
     in_editors_note: bool = False
-    context_snippets: list[str] | None = None
 
 
 def _extract_extra_date_attrs(node: Node) -> list[tuple[ParsedDate, str]]:
@@ -2722,7 +2261,7 @@ def extract_date_candidates(
     def _get(iso: str) -> _DateAccum:
         acc = accums.get(iso)
         if acc is None:
-            acc = _DateAccum(iso=iso, raw_examples=[], block_indices=[], context_snippets=[])
+            acc = _DateAccum(iso=iso, raw_examples=[], block_indices=[])
             accums[iso] = acc
         return acc
 
@@ -2740,7 +2279,6 @@ def extract_date_candidates(
         textless_time: bool = False,
         extra_pub_cue: bool = False,
         extra_upd_cue: bool = False,
-        attr_context: str = "",
     ) -> None:
         # Quoted email headers date the message, not the enclosing essay.
         if b_idx is not None and 0 <= b_idx < num_blocks:
@@ -2825,11 +2363,6 @@ def extract_date_candidates(
                 acc.has_byline_cue = True
             if _EDITORS_NOTE_RE.search(snippet):
                 acc.in_editors_note = True
-            if acc.context_snippets is not None and len(acc.context_snippets) < 3:
-                full_snip = f"{snippet} {attr_context}".strip() if attr_context else snippet
-                acc.context_snippets.append(full_snip)
-        elif attr_context and acc.context_snippets is not None and len(acc.context_snippets) < 3:
-            acc.context_snippets.append(attr_context)
 
     # 1. Scan ALL elements in <body> for <time>, datetime, data-*, itemprop date attributes.
     body = root.find("body") or root
@@ -2849,7 +2382,6 @@ def extract_date_candidates(
         ip_pub = ("datepublished" in itemprop) or ("datecreated" in itemprop)
         ip_mod = "datemodified" in itemprop
         cls_attr = attrs.get("class", "") if attrs else ""
-        attr_ctx = f"{tag} {cls_attr} {itemprop}".strip()
         el_text = el.spaced_text()
         parent_text = ""
         if el.parent is not None and len(el_text) < 120:
@@ -2881,7 +2413,6 @@ def extract_date_candidates(
                 textless_time=(is_time and not el_text),
                 extra_pub_cue=extra_pub,
                 extra_upd_cue=extra_upd,
-                attr_context=attr_ctx,
             )
 
         # Also parse text inside <time> or itemprop=date* element (catches text vs datetime TZ diff or missing attr).
@@ -2905,7 +2436,6 @@ def extract_date_candidates(
                     ip_mod=ip_mod,
                     extra_pub_cue=extra_pub,
                     extra_upd_cue=extra_upd,
-                    attr_context=attr_ctx,
                 )
 
     # 2. Scan ALL AtomicBlocks (including footer, aside, sidebar, header, headings!).
@@ -2934,8 +2464,6 @@ def extract_date_candidates(
         if not mentions:
             continue
 
-        b_cls = " ".join(b.ancestor_classes[:4])
-        attr_ctx = f"{b.tag} {b_cls}".strip()
         for parsed in mentions:
             if (i, parsed.iso) in seen_el_block_iso:
                 # Merge any block-level linguistic cues without double-counting the same element sighting.
@@ -2964,7 +2492,6 @@ def extract_date_candidates(
                 b_idx=i,
                 snippet=local_snip,
                 in_time=(b.element.tag == "time"),
-                attr_context=attr_ctx,
             )
 
     # 3. Scan <meta> dates and JSON-LD dates across <head> and <body>.
@@ -2986,8 +2513,6 @@ def extract_date_candidates(
                 head_pub_isos.add(parsed.iso)
             else:
                 acc.in_body_jsonld_pub = True
-        if acc.context_snippets is not None and len(acc.context_snippets) < 3:
-            acc.context_snippets.append(f"meta {md.source_key}")
 
     total_jld = len(meta.jsonld_articles)
     for art in meta.jsonld_articles:
@@ -3021,8 +2546,6 @@ def extract_date_candidates(
                 acc.in_meta_or_jsonld_mod = True
                 if pub_eq_mod:
                     acc.jsonld_pub_eq_mod = True
-            if acc.context_snippets is not None and len(acc.context_snippets) < 3:
-                acc.context_snippets.append(f"jsonld {'head' if art.in_head else 'body'} {kind}")
 
     # 4. Scan URL date.
     u_date = _extract_url_date(eff_url)
@@ -3031,8 +2554,6 @@ def extract_date_candidates(
         acc.matches_url_date = True
         if u_date not in acc.raw_examples:
             acc.raw_examples.append(u_date)
-        if acc.context_snippets is not None and len(acc.context_snippets) < 3:
-            acc.context_snippets.append("url_date")
 
     # 5. Cap if an unusually huge page has > 64 unique dates.
     items = list(accums.values())
@@ -3064,7 +2585,6 @@ def extract_date_candidates(
         return DateInputs(
             candidates=[],
             features=np.zeros((0, DATE_FEATURE_DIM), dtype=np.float32),
-            context_tokens=np.zeros((0, DATE_TOKEN_LEN), dtype=np.int32),
             page_context=ctx_page,
         )
 
@@ -3075,7 +2595,6 @@ def extract_date_candidates(
 
     feats = np.zeros((num_cands, DATE_FEATURE_DIM), dtype=np.float32)
     candidates: list[DateCandidate] = []
-    date_ctx_texts: list[str] = []
     log_unique_dates = math.log1p(num_cands)
     log_time_tags = math.log1p(ctx_page.time_tag_count)
     log_max_prose = math.log1p(ctx_page.max_contiguous_prose_words)
@@ -3166,20 +2685,9 @@ def extract_date_candidates(
         feats[i, 50] = ctx_page.overall_link_word_ratio
         feats[i, 51] = log_max_prose
 
-        date_ctx_texts.append(" ".join(a.context_snippets) if a.context_snippets else "")
-
-    ctx_tokens = hash_text_batch(
-        date_ctx_texts,
-        num_buckets=DATE_CONTEXT_BUCKETS,
-        max_tokens=DATE_TOKEN_LEN,
-        char_ngrams=(3,),
-        include_words=True,
-    )
-
     return DateInputs(
         candidates=candidates,
         features=feats,
-        context_tokens=ctx_tokens,
         page_context=ctx_page,
     )
 
@@ -3251,7 +2759,6 @@ class _AuthorAccum:
     is_org_like: bool = False
     max_group_size: int = 1
     min_prose_delta: float = 1.0
-    context_bag: list[str] | None = None
 
 
 def _extract_dom_segments(node: Node, *, max_segments: int = 200) -> list[str]:
@@ -3364,8 +2871,8 @@ def _is_titlecase_name(name: str) -> bool:
     return cap_count == len(words)
 
 
-def _node_href_signals(node: Node) -> tuple[bool, bool, bool, str]:
-    """Return ``(in_link, has_author_href, has_social_href, href_context_tokens)``."""
+def _node_href_signals(node: Node) -> tuple[bool, bool, bool]:
+    """Return ``(in_link, has_author_href, has_social_href)``."""
     href = ""
     in_link = False
     cur: Node | None = node
@@ -3385,21 +2892,16 @@ def _node_href_signals(node: Node) -> tuple[bool, bool, bool, str]:
             href = (links[0].attrs.get("href") or "").strip()
 
     if not href:
-        return in_link, False, False, ""
+        return in_link, False, False
 
     is_generic_social = bool(_GENERIC_SOCIAL_HREF_RE.search(href))
     has_social = (not is_generic_social) and bool(_SOCIAL_PROFILE_HREF_RE.search(href))
     has_author = (not is_generic_social) and bool(_AUTHOR_HREF_RE.search(href))
-
-    try:
-        path_toks = " ".join(_alnum_tokens(unquote(urlparse(href).path or ""))[:6])
-    except ValueError:
-        path_toks = ""
-    return in_link, has_author, has_social, path_toks
+    return in_link, has_author, has_social
 
 
-def _node_attr_signals(node: Node) -> tuple[bool, bool, bool, bool, bool, bool, bool, str]:
-    """Return ``(rel_author, itemprop_author, author_cls, byline_cls, meta_cls, bio_cls, nav_cls, ctx_str)``."""
+def _node_attr_signals(node: Node) -> tuple[bool, bool, bool, bool, bool, bool, bool]:
+    """Return ``(rel_author, itemprop_author, author_cls, byline_cls, meta_cls, bio_cls, nav_cls)``."""
     rel_author = False
     ip_author = False
     author_cls = False
@@ -3407,7 +2909,6 @@ def _node_attr_signals(node: Node) -> tuple[bool, bool, bool, bool, bool, bool, 
     meta_cls = False
     bio_cls = False
     nav_cls = False
-    ctx_parts: list[str] = []
 
     cur: Node | None = node
     depth = 0
@@ -3436,8 +2937,6 @@ def _node_attr_signals(node: Node) -> tuple[bool, bool, bool, bool, bool, bool, 
                 if "author" in ip or "creator" in ip:
                     ip_author = True
                 if blob:
-                    if depth < 2:
-                        ctx_parts.append(blob[:80])
                     if _AUTHOR_STRONG_ATTR_RE.search(blob):
                         author_cls = True
                     if "byline" in blob.lower() or "by-line" in blob.lower() or "by_line" in blob.lower():
@@ -3449,7 +2948,7 @@ def _node_attr_signals(node: Node) -> tuple[bool, bool, bool, bool, bool, bool, 
         cur = cur.parent
         depth += 1
 
-    return rel_author, ip_author, author_cls, byline_cls, meta_cls, bio_cls, nav_cls, " ".join(ctx_parts)
+    return rel_author, ip_author, author_cls, byline_cls, meta_cls, bio_cls, nav_cls
 
 
 def _auto_detect_date_blocks(blocks: list[AtomicBlock]) -> list[int]:
@@ -3542,10 +3041,9 @@ def extract_author_candidates(
         b_idx: int | None,
         *,
         in_address_or_dl: bool = False,
-        extra_attr_ctx: str = "",
     ) -> None:
-        rel_a, ip_a, a_cls, by_cls, m_cls, bio_cls, nav_cls, attr_ctx = _node_attr_signals(node)
-        in_link, a_href, s_href, href_ctx = _node_href_signals(node)
+        rel_a, ip_a, a_cls, by_cls, m_cls, bio_cls, nav_cls = _node_attr_signals(node)
+        in_link, a_href, s_href = _node_href_signals(node)
         strict_prov = rel_a or ip_a or a_cls or by_cls or a_href or in_address_or_dl
         explicit_label = _EXPLICIT_AUTHOR_LABEL_RE.search(raw_text) is not None
 
@@ -3573,7 +3071,6 @@ def extract_author_candidates(
             and (ctx_page.prose_end_idx - 2) <= b_idx <= (ctx_page.prose_end_idx + 18)
         )
         group_size = len(cleaned.names)
-        snippet_ctx = f"{raw_text[:120]} {node.tag} {attr_ctx} {href_ctx} {extra_attr_ctx}".strip()
 
         for nm in cleaned.names:
             if not _is_plausible_author_name(
@@ -3593,7 +3090,6 @@ def extract_author_candidates(
                     norm_key=key,
                     name_quality=qual,
                     block_indices=[],
-                    context_bag=[],
                     is_org_like=is_org_like_name(nm),
                 )
                 accums[key] = acc
@@ -3690,8 +3186,6 @@ def extract_author_candidates(
                     acc.min_prose_delta = delta
             if group_size > acc.max_group_size:
                 acc.max_group_size = group_size
-            if acc.context_bag is not None and len(acc.context_bag) < 3:
-                acc.context_bag.append(snippet_ctx)
 
     # 1. Walk ENTIRE unstripped <body> (NEVER skipping aside, footer, sidebar, button, header!).
     body = root.find("body") or root
@@ -3778,7 +3272,7 @@ def extract_author_candidates(
                         b_idx = _lookup_block_idx(ch, ctx_page.node_to_block_idx, ctx_page.block_node_ids)
                         segs = _extract_dom_segments(ch)
                         harvested_node_ids.add(ch.node_id)
-                        _record_dom_span(ch, dd_text, segs, b_idx, in_address_or_dl=True, extra_attr_ctx="dl author")
+                        _record_dom_span(ch, dd_text, segs, b_idx, in_address_or_dl=True)
             continue
 
         # Skip <nav> links unless explicitly marked rel="author"/itemprop="author".
@@ -3961,7 +3455,6 @@ def extract_author_candidates(
                         norm_key=key,
                         name_quality=qual,
                         block_indices=[],
-                        context_bag=[],
                         is_org_like=is_org_like_name(nm) or (ja.entity_type == "Organization"),
                     )
                     accums[key] = acc
@@ -3986,8 +3479,6 @@ def extract_author_candidates(
                     acc.jsonld_article_matches_page = True
                 if group_size > acc.max_group_size:
                     acc.max_group_size = group_size
-                if acc.context_bag is not None and len(acc.context_bag) < 3:
-                    acc.context_bag.append(f"jsonld {'head' if art.in_head else 'body'} {ja.entity_type}")
 
     for ma in meta.meta_authors:
         if ma.is_url:
@@ -4010,7 +3501,6 @@ def extract_author_candidates(
                     norm_key=key,
                     name_quality=qual,
                     block_indices=[],
-                    context_bag=[],
                     is_org_like=is_org_like_name(nm),
                 )
                 accums[key] = acc
@@ -4029,8 +3519,6 @@ def extract_author_candidates(
                 acc.in_meta_author = True
             if group_size > acc.max_group_size:
                 acc.max_group_size = group_size
-            if acc.context_bag is not None and len(acc.context_bag) < 3:
-                acc.context_bag.append(f"meta {src_key}")
 
     # 4. Cap candidates cleanly at MAX_AUTHOR_CANDIDATES (64) without ever dropping real authors.
     items = list(accums.values())
@@ -4073,8 +3561,6 @@ def extract_author_candidates(
         return AuthorInputs(
             candidates=[],
             features=np.zeros((0, AUTHOR_FEATURE_DIM), dtype=np.float32),
-            name_tokens=np.zeros((0, AUTHOR_TOKEN_LEN), dtype=np.int32),
-            context_tokens=np.zeros((0, AUTHOR_TOKEN_LEN), dtype=np.int32),
             page_context=ctx_page,
         )
 
@@ -4119,8 +3605,6 @@ def extract_author_candidates(
 
     feats = np.zeros((num_cands, AUTHOR_FEATURE_DIM), dtype=np.float32)
     candidates: list[AuthorCandidate] = []
-    author_names: list[str] = []
-    author_ctx_texts: list[str] = []
     log_num_cands = math.log1p(num_cands)
 
     for i, a in enumerate(items):
@@ -4253,29 +3737,9 @@ def extract_author_candidates(
                         break
         feats[i, 69] = 1.0 if has_longer_same else 0.0
 
-        author_names.append(a.name)
-        author_ctx_texts.append(" ".join(a.context_bag) if a.context_bag else "")
-
-    name_tokens = hash_text_batch(
-        author_names,
-        num_buckets=1024,
-        max_tokens=AUTHOR_TOKEN_LEN,
-        char_ngrams=(3, 4),
-        include_words=True,
-    )
-    ctx_tokens = hash_text_batch(
-        author_ctx_texts,
-        num_buckets=AUTHOR_CONTEXT_BUCKETS,
-        max_tokens=AUTHOR_TOKEN_LEN,
-        char_ngrams=(),
-        include_words=True,
-    )
-
     return AuthorInputs(
         candidates=candidates,
         features=feats,
-        name_tokens=name_tokens,
-        context_tokens=ctx_tokens,
         page_context=ctx_page,
     )
 

@@ -386,23 +386,16 @@ def _is_in_head(node: Node, first_body_id: int | None = None) -> bool:
 
 
 def _normalize_types(raw_type: Any) -> tuple[str, ...]:
-    if isinstance(raw_type, str):
-        t = raw_type.strip()
-        # Strip full schema.org URL prefix if present.
-        if "/" in t:
-            t = t.rsplit("/", 1)[-1]
-        return (t,) if t else ()
-    if isinstance(raw_type, list):
-        out: list[str] = []
-        for item in raw_type:
-            if isinstance(item, str):
-                t = item.strip()
-                if "/" in t:
-                    t = t.rsplit("/", 1)[-1]
-                if t and t not in out:
-                    out.append(t)
-        return tuple(out)
-    return ()
+    items = [raw_type] if isinstance(raw_type, str) else raw_type if isinstance(raw_type, list) else ()
+    out: list[str] = []
+    for item in items:
+        if isinstance(item, str):
+            t = item.strip()
+            if "/" in t:
+                t = t.rsplit("/", 1)[-1]
+            if t and t not in out:
+                out.append(t)
+    return tuple(out)
 
 
 def _index_ids(obj: Any, id_index: dict[str, dict[str, Any]], depth: int = 0) -> None:
@@ -696,7 +689,6 @@ def extract_metadata(root: Node) -> PageMetadata:
     og_fields_head: dict[str, str] = {}
     og_fields_body: dict[str, str] = {}
     twitter_labels: dict[tuple[str, bool], str] = {}
-    twitter_data: dict[tuple[str, bool], str] = {}
     twitter_labels_any: dict[str, str] = {}
     twitter_data_order: list[tuple[str, str, bool]] = []
 
@@ -756,9 +748,7 @@ def extract_metadata(root: Node) -> PageMetadata:
             else:
                 m_dat = _TWITTER_DATA_RE.match(key)
                 if m_dat:
-                    idx = m_dat.group(1)
-                    twitter_data[(idx, in_head)] = content
-                    twitter_data_order.append((idx, content, in_head))
+                    twitter_data_order.append((m_dat.group(1), content, in_head))
 
     # Pair twitter:data<N> with twitter:label<N> ONLY when label indicates author/written by.
     seen_tw_data: set[tuple[str, str]] = set()

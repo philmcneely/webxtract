@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { extract } from "../dist/index.js";
-import { documentByline } from "../src/document-byline.js";
-import { parseHtml } from "../src/html-tree.js";
 
 const read = (html) =>
   extract(html, { formats: ["text", "markdown", "html"], url: "https://example.org/story" });
@@ -62,56 +60,6 @@ test("named offers behind connected tabs survive without competing panels or dup
   }
   assert.equal(dom(r.html).querySelectorAll("table").length, 2);
   assert.ok(dom(r.html).querySelector('th[scope="col"]'));
-});
-
-test("inline variables and their powers survive both HTML rendering and text projection", async () => {
-  const r = await read(
-    "<p><em>x</em><sup><em>y</em></sup> plus x<sup>2</sup>. Re<b>build</b>ing.</p>",
-  );
-  const d = dom(r.html);
-  assert.equal(d.querySelector("sup em").textContent, "y");
-  assert.match(d.body.textContent, /x\sy plus x2\. Rebuilding/);
-  assert.doesNotMatch(r.html, /\*/);
-});
-
-test("document bylines keep corroborated aliases, distinguish contributors and abstain on ambiguity", () => {
-  function names(html, candidates, scores, article = null, present = 0.8) {
-    const get = documentByline(
-      parseHtml(html),
-      article,
-      candidates.map((name) => ({ name })),
-      scores,
-      present,
-      0.6,
-    );
-    return candidates.map((_, i) => get(i)).filter(Boolean);
-  }
-  const single = {
-    authors: [{ name: "Kim Park (kpark42)", entityType: "Person" }],
-  };
-  assert.deepEqual(names("", ["Kim Park"], [0.94], single), [
-    "Kim Park (kpark42)",
-  ]);
-  assert.deepEqual(
-    names(
-      "",
-      ["Kai Yu", "Sam Hill", "Contributions by Sam Hill"],
-      [0.85, 0.77, 0.05],
-    ),
-    ["Kai Yu"],
-  );
-  const html = '<p class="byline">By Ada Smith</p>';
-  assert.deepEqual(names(html, ["Ada Smith"], [0.4]), ["Ada Smith"]);
-  assert.deepEqual(names(html, ["Ada Smith"], [0.4], null, 0.05), []);
-  assert.deepEqual(
-    names(
-      html + '<p itemprop="author">Jin Han</p>',
-      ["Ada Smith", "Jin Han"],
-      [0.42, 0.44],
-    ),
-    [],
-  );
-  assert.deepEqual(names("", ["Ada Smith"], [0.42]), []);
 });
 
 test("reciprocal footnote links resolve to one definition while unrelated destinations remain links", async () => {

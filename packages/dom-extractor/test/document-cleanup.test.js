@@ -99,13 +99,16 @@ test("active quote and credit survive tabs without logos or carousel furniture",
 });
 test("qualifiers and categories gain spacing without splitting inline prose or code", async () => {
   const r =
-    await read(`<p>re<strong>build</strong>ing, x<sup>2</sup> and <code>i++</code>.</p>
+    await read(`<p><em>x</em><sup><em>y</em></sup>, re<strong>build</strong>ing, x<sup>2</sup> and <code>i++</code>.</p>
  <table><tr><th>Test</th><th>Result</th></tr><tr><th><span class="category">Search</span><span class="benchmark"><em>Find</em></span></th>
  <td><span>77%</span><span class="qualifier">with tools</span></td></tr></table>`);
-  assert.match(r.bodyText, /rebuilding, x2 and i\+\+\./);
+  const d = dom(r.html);
+  assert.equal(d.querySelector("sup em").textContent, "y");
+  assert.match(r.bodyText, /x\sy, rebuilding, x2 and i\+\+\./);
   assert.match(r.bodyText, /Search — Find/);
   assert.match(r.bodyText, /77% with tools/);
   assert.match(r.html, /<sup>2<\/sup>/);
+  assert.doesNotMatch(r.html, /\*/);
 });
 test("chart labels describe the axes without a stream of tick values", async () => {
   const r =

@@ -1,20 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extract, extractMany } from "../dist/index.js";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { extract, extractMany, modelVersion } from "../dist/index.js";
 import { extractMany as parallel } from "../dist/batch.js";
 
 const input = '<article><h1>Summer</h1><p>The trail reached the <em>lake</em>.</p><img src="/photo.jpg"></article>';
 const url = "https://example.org/post";
+
+test("release bundles stay under 100 KB gzipped and match site browser build and version", async () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url));
+  const { name, version } = JSON.parse(read("../package.json"));
+  const versionId = name + "-" + version;
+  for (const file of ["../dist/index.js", "../dist/browser.js"]) {
+    const bytes = gzipSync(read(file), { level: 9 }).length;
+    assert.ok(bytes < 100000, file + " weighs " + bytes + " bytes gzipped");
+  }
+  const browser = await import("../dist/browser.js");
+  assert.equal(modelVersion, versionId);
+  assert.equal(browser.modelVersion, versionId);
+  assert.deepEqual(read("../dist/browser.js"), read("../../../site/webxtract.browser.mjs"));
+});
+
 test("text is the default and rich is opt-in", async () => {
   const plain = await extract(input, { url });
   assert.deepEqual(await extract(input, { url, formats: ["text"] }), plain);
   assert.ok("bodyText" in plain);
-  for (const key of ["html", "markdown", "content", "contentMarkdown"]) assert.ok(!(key in plain));
+  for (const key of ["html", "markdown", "content", "contentMarkdown", "wordCount", "parseTime", "schemaOrgData", "metaTags"])
+    assert.ok(!(key in plain));
   for (const mode of ["document", "article"]) await assert.rejects(extract(input, { mode }), TypeError);
 });
+
 test("rich output agrees across browser, Node, batches and worker threads", async () => {
   const opts = { url, formats: ["text", "markdown", "html"] };
-  const { parseTime, modelVersion, ...expected } = await extract(input, opts);
+  const { parseTime, modelVersion: _, ...expected } = await extract(input, opts);
   assert.match(expected.bodyText, /trail/);
   assert.match(expected.html, /<em>lake<\/em>/);
   assert.match(expected.markdown, /\*lake\*/);
@@ -22,8 +41,11 @@ test("rich output agrees across browser, Node, batches and worker threads", asyn
   assert.ok(!("content" in expected || "contentMarkdown" in expected));
   const browser = await import("../dist/browser.js");
   const batch = await extractMany([input], opts);
-  const [worker] = await parallel([{ html: input, url }], { formats: ["text", "markdown", "html"], workers: 1 });
-  for (const result of [await browser.extract(input, opts), batch.results[0].result, worker.result]) {
+  const workers = await parallel([{ html: input, url }, { html: "" }], { ...opts, workers: 2 });
+  assert.equal(batch.modelVersion, modelVersion);
+  assert.ok(workers[1].error);
+  assert.deepEqual(await parallel([]), []);
+  for (const result of [await browser.extract(input, opts), batch.results[0].result, workers[0].result]) {
     const { parseTime, modelVersion, ...fields } = result;
     assert.equal(typeof parseTime, "number");
     assert.deepEqual(fields, expected);

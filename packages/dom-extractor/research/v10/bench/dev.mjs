@@ -15,8 +15,8 @@ for (const formats of [["text"], ["markdown"], ["html"], ["text", "markdown", "h
   const rejected = builds.map(() => 0);
   for (let r = 0; r < +rounds; r++) {
     for (let j = r ? 0 : -32; j < pages.length; j++) {
-      const i =
-        (pages.length + (r % 2 ? pages.length - 1 - j : j)) % pages.length;
+      const k = r % 2 ? pages.length - 1 - j : j;
+      const i = ((k % pages.length) + pages.length) % pages.length;
       const { html, url } = pages[i],
         opts = { url, formats };
       let base;

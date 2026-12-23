@@ -280,11 +280,6 @@ class ParsedDate:
     start: int = 0
     end: int = 0
 
-    @property
-    def is_ambiguous_numeric(self) -> bool:
-        """Alias for ``is_ambiguous``."""
-        return self.is_ambiguous
-
 
 def _validate_ymd(year: int, month: int, day: int) -> str | None:
     """Return canonical ``YYYY-MM-DD`` if valid calendar date within 1990..2035, else None."""
@@ -312,31 +307,22 @@ def _expand_year(raw_y: str) -> int | None:
 
 def _parse_epoch_value(raw: str) -> ParsedDate | None:
     stripped = raw.strip()
-    if _EPOCH_13_RE.match(stripped):
-        ms = int(stripped)
-        if _MIN_EPOCH_MS <= ms <= _MAX_EPOCH_MS:
-            iso = dt.datetime.fromtimestamp(ms / 1000.0, tz=dt.timezone.utc).date().isoformat()
-            return ParsedDate(
-                iso=iso,
-                raw_match=stripped,
-                format_kind="epoch_ms",
-                start=0,
-                end=len(stripped),
-            )
+    is_ms = bool(_EPOCH_13_RE.match(stripped))
+    if not is_ms and not _EPOCH_10_RE.match(stripped):
         return None
-    if _EPOCH_10_RE.match(stripped):
-        sec = int(stripped)
-        if _MIN_EPOCH_S <= sec <= _MAX_EPOCH_S:
-            iso = dt.datetime.fromtimestamp(sec, tz=dt.timezone.utc).date().isoformat()
-            return ParsedDate(
-                iso=iso,
-                raw_match=stripped,
-                format_kind="epoch_s",
-                start=0,
-                end=len(stripped),
-            )
+    val = int(stripped)
+    lo, hi = (_MIN_EPOCH_MS, _MAX_EPOCH_MS) if is_ms else (_MIN_EPOCH_S, _MAX_EPOCH_S)
+    if not (lo <= val <= hi):
         return None
-    return None
+    ts = val / 1000.0 if is_ms else val
+    iso = dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc).date().isoformat()
+    return ParsedDate(
+        iso=iso,
+        raw_match=stripped,
+        format_kind="epoch_ms" if is_ms else "epoch_s",
+        start=0,
+        end=len(stripped),
+    )
 
 
 def _context_flags(

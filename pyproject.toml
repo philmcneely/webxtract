@@ -26,7 +26,7 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Text Processing :: Markup :: HTML",
 ]
-dependencies = ["numpy>=1.26", "beautifulsoup4>=4.12", "lxml>=5"]
+dependencies = ["numpy>=1.26"]
 
 [project.urls]
 Homepage = "https://webxtract.taekim.dev"

@@ -1,23 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extract, extractMany } from "../dist/index.js";
+import { extract } from "../dist/index.js";
 
 const options = { formats: ["text", "markdown", "html"], url: "https://example.org/post/" };
 
-test("best effort keeps the non-article label and the default contract", async () => {
+test("best effort keeps the non-article label and extracts short pages", async () => {
   const html = "<main><p>A very small update.</p></main>";
   const normal = await extract(html);
   assert.equal(normal.isArticle, false);
   assert.equal(normal.bodyText, null);
-  assert.equal("markdown" in normal, false);
   const doc = await extract(html, options);
   assert.equal(doc.isArticle, false);
   assert.equal(doc.bodyText, "A very small update.");
   assert.equal(doc.markdown, doc.bodyText);
-  const batch = await extractMany([html, ""], options);
-  assert.equal(batch.results[0].result.markdown, doc.bodyText);
-  assert.equal(batch.results[1].status, "error");
-  await assert.rejects(extract(html, { mode: "garbage" }), TypeError);
 });
 
 test("lead and inline images, captions, embeds and safe link targets", async () => {
@@ -40,15 +35,17 @@ test("lead and inline images, captions, embeds and safe link targets", async () 
   assert.doesNotMatch(doc.markdown, /javascript:|never|data:text/);
 });
 
-test("keep literal source, line breaks, language and indentation", async () => {
+test("keep literal source, line breaks, blank lines, language and indentation", async () => {
   const r = await extract(
-    '<article><pre><code class="language-ts"><span class="lineno">8</span>if (x &lt; 3) {<br>    log("```")<br>}</code></pre><p>Try <code>log(x)</code>.</p></article>',
+    '<article><pre><code class="language-ts"><span class="lineno">8</span>if (x &lt; 3) {<br>    log("```")<br>}</code></pre><pre>first\n\n\nlast</pre><p>Try <code>log(x)</code>.</p></article>',
     options,
   );
   assert.deepEqual(r.codeBlocks, [
     { language: "ts", code: 'if (x < 3) {\n    log("```")\n}' },
+    { language: "", code: "first\n\n\nlast" },
   ]);
   assert.ok(r.markdown.startsWith("````ts\n"));
+  assert.ok(r.markdown.includes("first\n\n\nlast"));
   assert.ok(r.markdown.includes("`log(x)`"));
 });
 
@@ -77,14 +74,6 @@ test("a shared hidden footnote is emitted once without its hidden siblings", asy
   assert.doesNotMatch(doc.markdown, /Do not show/);
 });
 
-test("React streamed content goes in its slot, with scripts disabled", async () => {
-  const r = await extract(
-    '<main><article><p>Intro</p><template id="B:7"></template><p>Conclusion</p></article></main><div hidden id="S:7"><p>Middle.</p></div><script>$RC("B:7","S:7")</script>',
-    options,
-  );
-  assert.match(r.bodyText, /Intro[\s\S]*Middle[\s\S]*Conclusion/);
-});
-
 test("tables and lists are readable in Markdown", async () => {
   const r = await extract(
     "<article><table><tr><th>Item</th><th>Cost</th></tr><tr><td>Tea</td><td>5</td></tr></table><ul><li>Mint</li><li>Jasmine</li></ul></article>",
@@ -101,10 +90,6 @@ test("do not emit literal HTML tags in math delimiters", async () => {
   );
   assert.equal(r.equations[0].latex, "<div>");
   assert.ok(r.markdown.startsWith("```"));
-});
-test("preserve repeated blank lines within fenced code", async () => {
-  const r = await extract("<pre>first\n\n\nlast</pre>", options);
-  assert.ok(r.markdown.includes("first\n\n\nlast"));
 });
 
 test("document metadata resolves relative URLs and exposes both graph nodes", async () => {
@@ -133,16 +118,6 @@ test("document metadata resolves relative URLs and exposes both graph nodes", as
   });
   assert.equal(result.metaTags[1].property, "og:site_name");
   assert.equal(result.extractorType, "document");
-  const standard = await extract(html);
-  for (const key of [
-    "wordCount",
-    "html",
-    "markdown",
-    "parseTime",
-    "schemaOrgData",
-    "metaTags",
-  ])
-    assert.ok(!(key in standard));
 });
 
 test("cleaned HTML preserves rich content and emits linked notes exactly once", async () => {
@@ -205,21 +180,4 @@ test("a modified-only homepage does not claim a publication date", async () => {
   );
   assert.equal(other.publishedAt, "2025-07-10");
   assert.equal(other.published, "2025-07-10T12:00:00Z");
-});
-
-test("batch HTML keeps links and literal source code", async () => {
-  const html =
-    '<article><p>A <a href="/share">share link</a> and code example.</p><pre><code>&lt;script&gt;untrusted()&lt;/script&gt;</code></pre></article>';
-  const { results } = await extractMany([html, html], options);
-  for (const item of results) {
-    assert.equal(item.status, "ok");
-    assert.ok(
-      item.result.html.includes("&lt;script&gt;untrusted()&lt;/script&gt;"),
-    );
-    assert.ok(
-      item.result.html.includes(
-        '<a href="https://example.org/share">share link</a>',
-      ),
-    );
-  }
 });

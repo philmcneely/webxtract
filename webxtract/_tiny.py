@@ -1,16 +1,13 @@
-"""Pure-Python / NumPy inference runtime for Webxtract Tiny v9 (``tiny.bin``).
-
-Mirrors ``packages/dom-extractor/src/{compact-core,geometry,boundary,selection,engine}.js``.
-"""
+"""Pure-Python / NumPy inference runtime for Webxtract Tiny v9 (``tiny.bin``)."""
 
 from __future__ import annotations
 
 import math
 import re
 import struct
+from dataclasses import asdict, dataclass
 from datetime import date as _date
-from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -27,10 +24,39 @@ from eng_universe.extraction.v2.gbdt import (
     build_body_window_features,
     build_candidate_rel_features,
 )
-from eng_universe.extraction.v2.html_tree import AtomicBlock, Node, extract_blocks, parse_html
+from eng_universe.extraction.v2.html_tree import (
+    AtomicBlock,
+    Node,
+    _direct_row_cells,
+    _direct_table_rows,
+    extract_blocks,
+    parse_html,
+)
 from eng_universe.extraction.v2.metadata import extract_metadata
-from eng_universe.extraction.v2.runtime import ExtractedArticle
 from webxtract._prune import trim_page
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedArticle:
+    """Clean semantic extraction result."""
+
+    is_article: bool
+    is_article_confidence: float
+    title: str | None
+    title_confidence: float
+    authors: list[str]
+    author_confidences: list[float]
+    published_at: str | None
+    published_at_confidence: float
+    body_text: str | None
+    body_confidence: float
+    body_block_ids: list[int]
+    byline_confidence: float = 0.0
+    author_presence: float | None = None
+    published_at_raw: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 _CJK_4_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]{4}")
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]+")
@@ -76,7 +102,7 @@ def _iso_to_days(iso: str) -> int | None:
 
 
 # ---------------------------------------------------------------------------
-# Compact binary checkpoint reader (compact-core.js)
+# Compact binary checkpoint reader
 # ---------------------------------------------------------------------------
 
 
@@ -286,27 +312,17 @@ class TinyModel:
             build_author_pass2_features(s2_features, cand_block_indices, p)
         )
         z = np.zeros((166,), dtype=np.float32)
-        top = 0
-        second = 0.0
-        for k in range(n):
-            pk = float(p[k])
-            if pk > float(p[top]):
-                second = float(p[top])
-                top = k
-            elif k != top and pk > second:
-                second = pk
-            if k == 0:
-                z[80:160] = s2_features[0]
-            else:
-                z[80:160] = np.maximum(z[80:160], s2_features[k])
-            if pk >= 0.5:
-                z[164] += 1.0
-            z[165] += pk / n
+        top = int(np.argmax(p))
+        top_p = float(p[top])
+        second = float(np.partition(p, -2)[-2]) if n >= 2 else 0.0
         z[:80] = s2_features[top]
-        z[160] = float(p[top])
+        z[80:160] = s2_features.max(axis=0)
+        z[160] = top_p
         z[161] = second
-        z[162] = float(p[top]) - second
+        z[162] = top_p - second
         z[163] = float(n)
+        z[164] = float(np.sum(p >= 0.5))
+        z[165] = float(p.mean())
 
         blended = (scores * 0.55 + p * 0.45).astype(np.float32)
         present = float(self.presence.predict(z)[0])
@@ -388,7 +404,7 @@ def geometry(blocks: Sequence[AtomicBlock]) -> np.ndarray:
 
 
 def augment(x: np.ndarray, g: np.ndarray) -> np.ndarray:
-    return np.concatenate((np.asarray(x, dtype=np.float32), g), axis=1).astype(np.float32)
+    return np.concatenate((np.asarray(x, dtype=np.float32), g), axis=1)
 
 
 def span_features(p: Sequence[float] | np.ndarray, g: np.ndarray) -> np.ndarray:
@@ -396,40 +412,27 @@ def span_features(p: Sequence[float] | np.ndarray, g: np.ndarray) -> np.ndarray:
     n = p_arr.shape[0]
     if n == 0:
         return np.zeros((0, 45), dtype=np.float32)
+    idx = np.arange(n)
     out = np.zeros((n, 45), dtype=np.float32)
-    hi = 0.0
-    lo = 0.0
-    for i in range(n):
-        j = n - 1 - i
-        pi = float(p_arr[i])
-        pj = float(p_arr[j])
-        out[i, 0] = pi
-        out[i, 1] = i / n
-        if pi > hi:
-            hi = pi
-        out[i, 2] = hi
-        if pj > lo:
-            lo = pj
-        out[j, 3] = lo
+    out[:, 0] = p_arr
+    out[:, 1] = idx / n
+    out[:, 2] = np.maximum.accumulate(np.maximum(p_arr, 0.0))
+    out[:, 3] = np.maximum.accumulate(np.maximum(p_arr[::-1], 0.0))[::-1]
     out[:, 16:45] = g
 
-    c = np.zeros((n + 1,), dtype=np.float64)
-    for mode in (0, 1):
-        for i in range(n):
-            c[i + 1] = c[i] + ((1.0 if p_arr[i] >= 0.75 else 0.0) if mode else float(p_arr[i]))
+    for mode, vals in enumerate((p_arr.astype(np.float64), (p_arr >= 0.75).astype(np.float64))):
+        c = np.concatenate(([0.0], np.cumsum(vals)))
         cn = float(c[n])
         denom = max(cn, 0.001)
-        base_col = 4 + mode * 6
-        for i in range(n):
-            col = base_col
-            for k in (4, 16):
-                a = max(i - k, 0)
-                b = min(n, i + k + 1)
-                out[i, col] = (c[i] - c[a]) / max(1, i - a)
-                out[i, col + 1] = (c[b] - c[i + 1]) / max(1, b - i - 1)
-                col += 2
-            out[i, col] = c[i] / denom
-            out[i, col + 1] = (cn - c[i + 1]) / denom
+        col = 4 + mode * 6
+        for k in (4, 16):
+            a = np.maximum(idx - k, 0)
+            b = np.minimum(n, idx + k + 1)
+            out[:, col] = (c[idx] - c[a]) / np.maximum(1, idx - a)
+            out[:, col + 1] = (c[b] - c[idx + 1]) / np.maximum(1, b - idx - 1)
+            col += 2
+        out[:, col] = c[idx] / denom
+        out[:, col + 1] = (cn - c[idx + 1]) / denom
     return out
 
 
@@ -586,14 +589,11 @@ def choose_blocks(
 def body_text_of(v: AtomicBlock) -> str:
     if v.tag != "table" or not v.text.startswith("- ") or "\n  - " not in v.text:
         return v.text
-    rows: list[str] = []
-    for row in v.element.find_all("tr"):
-        parent_table = next((a for a in row.ancestors() if a.tag == "table"), None)
-        if parent_table is not v.element:
-            continue
-        cells = [c for c in row.children if isinstance(c, Node) and c.tag in ("th", "td")]
-        if cells:
-            rows.append(" | ".join(c.spaced_text() for c in cells))
+    rows = [
+        " | ".join(c.spaced_text() for c in cells)
+        for row in _direct_table_rows(v.element)
+        if (cells := _direct_row_cells(row))
+    ]
     return "\n".join(rows) or v.text
 
 

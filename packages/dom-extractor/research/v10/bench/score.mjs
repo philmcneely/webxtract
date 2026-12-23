@@ -1,24 +1,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { plain } from "./compatibility.mjs";
-export const words = (s) =>
-  String(s || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) || [];
-function f1(a, b) {
-  let x = words(a),
-    y = words(b),
-    m = new Map(),
-    hit = 0;
-  for (let t of x) m.set(t, (m.get(t) || 0) + 1);
-  for (let t of y)
-    if (m.get(t) > 0) {
-      hit++;
-      m.set(t, m.get(t) - 1);
-    }
-  return (2 * hit) / (x.length + y.length || 1);
-}
+import { plain, tokens as words, f1Tokens } from "./compatibility.mjs";
+const f1 = (a, b) => f1Tokens(words(a), words(b));
 const names = (a) =>
   [
     ...new Set(

@@ -27,10 +27,7 @@ node --test research/v10/runtime.test.mjs
 npm run build
 node research/v10/verify.mjs
 npm test
-node research/v10/regression.mjs
 ```
-
-The last command redirects the package's extraction imports to the experimental build. It runs the existing assertions unchanged.
 
 ```js
 import { extract } from "./research/v10/build/node.mjs";

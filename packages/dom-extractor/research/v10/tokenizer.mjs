@@ -9,7 +9,7 @@ const runs = new Map([
   ["stateInAttributeValueDoubleQuotes", [34, '/["&]/g']],
   ["stateInAttributeValueSingleQuotes", [39, "/['&]/g"]],
 ]);
-export function accelerate(src) {
+function accelerate(src) {
   const ast = parse(src, { ecmaVersion: "latest", sourceType: "module" });
   const cls = ast.body.find(
     (n) => n.type === "ExportDefaultDeclaration",

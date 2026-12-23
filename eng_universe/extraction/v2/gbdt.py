@@ -1,121 +1,10 @@
-"""Compact vectorized flat-array GBDT serializer and zero-dependency pure-NumPy engine.
-
-Packs ``sklearn.ensemble.HistGradientBoostingClassifier`` ensembles into padded
-dense ``[T, M]`` arrays (``< 50 KB`` per 150-tree model in compressed ``.npz``)
-so Python evaluates ALL ``T`` trees across ALL ``N`` rows simultaneously in at
-most ``max_depth`` (4–6) vectorized NumPy steps (``< 1.5 ms`` per page), and
-JavaScript evaluates the exact same arrays in ``< 0.3 ms`` with ZERO
-``scikit-learn`` dependency at inference time.
-"""
+"""Deterministic GBDT feature transforms shared by Python Tiny v9 inference."""
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Sequence
 
 import numpy as np
-
-
-def pack_hist_gbdt(clfs: Sequence[Any], prefix: str) -> dict[str, np.ndarray]:
-    """Pack one or more fitted binary ``HistGradientBoostingClassifier`` models.
-
-    Stores each member as dense ``[T, M]`` arrays (``feature_idx``, ``threshold``,
-    ``left``, ``right``, ``value``) plus scalar ``baseline`` and ``max_depth``.
-    Leaf nodes have ``feature_idx == -1`` and self-loop ``left == right == idx``
-    so vectorized fixed-depth traversal requires ZERO branching or active masks!
-    """
-    out: dict[str, np.ndarray] = {}
-    out[f"{prefix}.num_members"] = np.asarray([len(clfs)], dtype=np.int32)
-    for m_idx, clf in enumerate(clfs):
-        mp = f"{prefix}.m{m_idx}"
-        n_trees = len(clf._predictors)
-        max_nodes = max(len(row[0].nodes) for row in clf._predictors)
-        max_depth = max(int(row[0].nodes["depth"].max()) for row in clf._predictors)
-
-        feat = np.full((n_trees, max_nodes), -1, dtype=np.int16)
-        thr = np.zeros((n_trees, max_nodes), dtype=np.float32)
-        left = np.broadcast_to(np.arange(max_nodes, dtype=np.int16)[None, :], (n_trees, max_nodes)).copy()
-        right = left.copy()
-        val = np.zeros((n_trees, max_nodes), dtype=np.float32)
-
-        for t, row in enumerate(clf._predictors):
-            nodes = row[0].nodes
-            n = len(nodes)
-            is_leaf = nodes["is_leaf"].astype(bool)
-            feat[t, :n] = np.where(is_leaf, -1, nodes["feature_idx"]).astype(np.int16)
-            thr[t, :n] = nodes["num_threshold"].astype(np.float32)
-            # Self-loop leaves so fixed-depth traversal stays on the reached leaf!
-            node_ids = np.arange(n, dtype=np.int16)
-            left[t, :n] = np.where(is_leaf, node_ids, nodes["left"].astype(np.int16))
-            right[t, :n] = np.where(is_leaf, node_ids, nodes["right"].astype(np.int16))
-            val[t, :n] = nodes["value"].astype(np.float32)
-
-        out[f"{mp}.baseline"] = np.asarray(
-            [float(clf._baseline_prediction[0, 0])], dtype=np.float32
-        )
-        out[f"{mp}.max_depth"] = np.asarray([max_depth], dtype=np.int32)
-        out[f"{mp}.feature_idx"] = feat
-        out[f"{mp}.threshold"] = thr
-        out[f"{mp}.left"] = left
-        out[f"{mp}.right"] = right
-        out[f"{mp}.value"] = val
-    return out
-
-
-def predict_gbdt_member_probs(
-    arrays: dict[str, np.ndarray], member_prefix: str, x: np.ndarray
-) -> np.ndarray:
-    """Vectorized pure-NumPy evaluation of a single packed GBDT member on ``x: [N, F]``."""
-    n_rows = x.shape[0]
-    if n_rows == 0:
-        return np.empty((0,), dtype=np.float32)
-
-    xf = np.asarray(x, dtype=np.float32)
-    baseline = float(arrays[f"{member_prefix}.baseline"][0])
-    max_depth = int(arrays[f"{member_prefix}.max_depth"][0])
-    feat = arrays[f"{member_prefix}.feature_idx"]  # [T, M]
-    thr = arrays[f"{member_prefix}.threshold"]     # [T, M]
-    left = arrays[f"{member_prefix}.left"]         # [T, M]
-    right = arrays[f"{member_prefix}.right"]       # [T, M]
-    val = arrays[f"{member_prefix}.value"]         # [T, M]
-
-    n_trees = feat.shape[0]
-    tree_ids = np.arange(n_trees, dtype=np.int32)[None, :]  # [1, T]
-    row_ids = np.arange(n_rows, dtype=np.int32)[:, None]    # [N, 1]
-    idx = np.zeros((n_rows, n_trees), dtype=np.int32)       # [N, T]
-
-    # Clamp negative leaf feature_idx (-1) to 0 for safe vectorized gather;
-    # leaves self-loop (left == right == idx) so the branch result is a no-op!
-    feat_safe = np.maximum(feat, 0)
-    for _ in range(max_depth):
-        f = feat_safe[tree_ids, idx]       # [N, T]
-        t_val = thr[tree_ids, idx]         # [N, T]
-        go_left = xf[row_ids, f] <= t_val  # [N, T]
-        idx = np.where(go_left, left[tree_ids, idx], right[tree_ids, idx])
-
-    raw = baseline + np.sum(val[tree_ids, idx], axis=1, dtype=np.float64)
-    clipped = np.clip(raw, -30.0, 30.0)
-    return (1.0 / (1.0 + np.exp(-clipped))).astype(np.float32)
-
-
-def predict_gbdt_probs(
-    arrays: dict[str, np.ndarray], prefix: str, x: np.ndarray
-) -> np.ndarray:
-    """Evaluate a packed multi-member GBDT ensemble on ``x: [N, F]``."""
-    n_rows = x.shape[0]
-    if n_rows == 0:
-        return np.empty((0,), dtype=np.float32)
-    n_members = int(arrays[f"{prefix}.num_members"][0])
-    if n_members == 1:
-        return predict_gbdt_member_probs(arrays, f"{prefix}.m0", x)
-    acc = np.zeros((n_rows,), dtype=np.float64)
-    for m_idx in range(n_members):
-        acc += predict_gbdt_member_probs(arrays, f"{prefix}.m{m_idx}", x)
-    return (acc / n_members).astype(np.float32)
-
-
-# ---------------------------------------------------------------------------
-# Deterministic feature transforms shared identically by training, Python, & JS
-# ---------------------------------------------------------------------------
 
 
 def build_body_window_features(
@@ -136,53 +25,17 @@ def build_body_window_features(
         axis=0,
     )
     idx = np.arange(length)
-    lo5 = np.maximum(0, idx - 2)
-    hi5 = np.minimum(length, idx + 3)
-    m5 = ((cs[hi5] - cs[lo5]) / (hi5 - lo5)[:, None]).astype(np.float32)
 
-    lo15 = np.maximum(0, idx - 7)
-    hi15 = np.minimum(length, idx + 8)
-    m15 = ((cs[hi15] - cs[lo15]) / (hi15 - lo15)[:, None]).astype(np.float32)
-
-    lo31 = np.maximum(0, idx - 15)
-    hi31 = np.minimum(length, idx + 16)
-    m31 = ((cs[hi31] - cs[lo31]) / (hi31 - lo31)[:, None]).astype(np.float32)
+    def window_mean(half: int) -> np.ndarray:
+        lo = np.maximum(0, idx - half)
+        hi = np.minimum(length, idx + half + 1)
+        return ((cs[hi] - cs[lo]) / (hi - lo)[:, None]).astype(np.float32)
 
     pf_exp = np.broadcast_to(pf[None, :], (length, pf.shape[0]))
-    return np.concatenate((bf, prev1, next1, m5, m15, m31, pf_exp), axis=1).astype(np.float32)
-
-
-def build_body_pass2_features(
-    block_features: np.ndarray, pass1_probs: np.ndarray
-) -> np.ndarray:
-    """Build ``[L, D_b + 10]`` probability-smoothed sequence features for Body GBDT Pass 2."""
-    length, dim = block_features.shape
-    if length == 0:
-        return np.zeros((0, dim + 10), dtype=np.float32)
-    p1 = np.asarray(pass1_probs, dtype=np.float32)
-    z = np.zeros((1,), dtype=np.float32)
-    prev1 = np.concatenate((z, p1[:-1]))
-    next1 = np.concatenate((p1[1:], z))
-    prev2 = np.concatenate((z, z, p1[:-2])) if length >= 2 else np.zeros((length,), dtype=np.float32)
-    next2 = np.concatenate((p1[2:], z, z)) if length >= 2 else np.zeros((length,), dtype=np.float32)
-
-    cs = np.concatenate(([0.0], np.cumsum(p1, dtype=np.float64)))
-    idx = np.arange(length)
-    lo5 = np.maximum(0, idx - 2)
-    hi5 = np.minimum(length, idx + 3)
-    m5 = ((cs[hi5] - cs[lo5]) / (hi5 - lo5)).astype(np.float32)
-
-    lo15 = np.maximum(0, idx - 7)
-    hi15 = np.minimum(length, idx + 8)
-    m15 = ((cs[hi15] - cs[lo15]) / (hi15 - lo15)).astype(np.float32)
-
-    pref_max = np.maximum.accumulate(p1)
-    suff_max = np.maximum.accumulate(p1[::-1])[::-1]
-    extra = np.stack(
-        (p1, prev1, next1, prev2, next2, m5, m15, pref_max, suff_max, np.minimum(pref_max, suff_max)),
+    return np.concatenate(
+        (bf, prev1, next1, window_mean(2), window_mean(7), window_mean(15), pf_exp),
         axis=1,
     ).astype(np.float32)
-    return np.concatenate((np.asarray(block_features, dtype=np.float32), extra), axis=1)
 
 
 def build_candidate_rel_features(features: np.ndarray) -> np.ndarray:

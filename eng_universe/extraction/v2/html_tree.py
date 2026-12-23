@@ -842,9 +842,6 @@ class Node:
     def get_attr(self, name: str, default: str | None = None) -> str | None:
         return self.attrs.get(name.lower(), default)
 
-    def has_attr(self, name: str) -> bool:
-        return name.lower() in self.attrs
-
     def classes(self) -> tuple[str, ...]:
         raw = self.attrs.get("class", "")
         if not raw:
@@ -869,7 +866,6 @@ class Node:
                 if skip_tags and cur.tag in skip_tags:
                     continue
                 yield cur
-            # Push element children in reverse so leftmost is popped first.
             for child in reversed(cur.children):
                 if isinstance(child, Node):
                     stack.append(child)
@@ -896,17 +892,8 @@ class Node:
         *,
         skip_tags: frozenset[str] | set[str] | None = None,
     ) -> Node | None:
-        if isinstance(tag, str):
-            target = tag.lower()
-            for el in self.iter_elements(skip_tags=skip_tags):
-                if el.tag == target:
-                    return el
-            return None
-        targets = {t.lower() for t in tag}
-        for el in self.iter_elements(skip_tags=skip_tags):
-            if el.tag in targets:
-                return el
-        return None
+        targets = {tag.lower()} if isinstance(tag, str) else {t.lower() for t in tag}
+        return next((el for el in self.iter_elements(skip_tags=skip_tags) if el.tag in targets), None)
 
     def find_all(
         self,
@@ -914,30 +901,8 @@ class Node:
         *,
         skip_tags: frozenset[str] | set[str] | None = None,
     ) -> list[Node]:
-        if isinstance(tag, str):
-            target = tag.lower()
-            return [el for el in self.iter_elements(skip_tags=skip_tags) if el.tag == target]
-        targets = {t.lower() for t in tag}
+        targets = {tag.lower()} if isinstance(tag, str) else {t.lower() for t in tag}
         return [el for el in self.iter_elements(skip_tags=skip_tags) if el.tag in targets]
-
-    def raw_text(self) -> str:
-        """Raw visible text preserving original whitespace/newlines (skips non-visible children)."""
-        parts: list[str] = []
-
-        def walk(cur: Node) -> None:
-            for child in cur.children:
-                if isinstance(child, str):
-                    parts.append(child)
-                else:
-                    if child.tag in NON_VISIBLE_TAGS:
-                        continue
-                    if child.tag == "br":
-                        parts.append("\n")
-                    else:
-                        walk(child)
-
-        walk(self)
-        return "".join(parts)
 
     def text(self) -> str:
         """Concatenated visible text with normalized whitespace (no invented inline spaces)."""
@@ -1279,32 +1244,27 @@ class AtomicBlock:
     nodes: tuple[Node | str, ...]
     tag: str
     text: str
-    raw_text: str
     word_count: int
     char_count: int
     link_count: int
     link_word_count: int
     context: NodeContext
-    ancestor_tags: tuple[str, ...]
     ancestor_classes: tuple[str, ...]
     dom_depth: int
     is_hidden: bool
 
 
-def _collect_ancestor_info(node: Node) -> tuple[tuple[str, ...], tuple[str, ...], bool]:
-    """Return ``(ancestor_tags, ancestor_classes, has_link_ancestor)`` for ``node``."""
-    tags: list[str] = []
+def _collect_ancestor_info(node: Node) -> tuple[tuple[str, ...], bool]:
+    """Return ``(ancestor_classes, has_link_ancestor)`` for ``node``."""
     seen_classes: dict[str, None] = {}
     in_link = node.tag == "a"
 
-    # Include self classes first, then walk ancestors up to (excluding) html/#document.
     if node.tag not in {"#document", "html", "body"}:
         for cls in node.classes():
             seen_classes[cls] = None
 
     cur = node.parent
     while cur is not None and cur.tag != "#document":
-        tags.append(cur.tag)
         if cur.tag == "a":
             in_link = True
         if cur.tag not in {"html", "body"}:
@@ -1312,7 +1272,7 @@ def _collect_ancestor_info(node: Node) -> tuple[tuple[str, ...], tuple[str, ...]
                 seen_classes[cls] = None
         cur = cur.parent
 
-    return tuple(tags), tuple(seen_classes.keys()), in_link
+    return tuple(seen_classes.keys()), in_link
 
 
 def _count_links_in_items(
@@ -1330,7 +1290,6 @@ def _count_links_in_items(
             link_count += 1
             if not inside_a:
                 link_words += len(cur.spaced_text().split())
-            # Still walk descendants in case of unusual nested markup, marking inside_a=True.
             for child in cur.children:
                 if isinstance(child, Node):
                     walk(child, True)
@@ -1351,25 +1310,13 @@ def _count_links_in_items(
     return link_count, link_words
 
 
-def _format_inline_run(items: list[Node | str]) -> tuple[str, str]:
-    """Return ``(clean_text, raw_text)`` for a contiguous inline run."""
-    # Clean readable text with smart spacing across sibling inline elements.
+def _format_inline_run(items: list[Node | str]) -> str:
+    """Return clean readable text for a contiguous inline run."""
     parts: list[str] = []
-    raw_parts: list[str] = []
     prev_was_element = False
-
-    def collect_raw(cur: Node) -> None:
-        for ch in cur.children:
-            if isinstance(ch, str):
-                raw_parts.append(ch)
-            elif ch.tag == "br":
-                raw_parts.append("\n")
-            elif ch.tag not in NON_VISIBLE_TAGS:
-                collect_raw(ch)
 
     for item in items:
         if isinstance(item, str):
-            raw_parts.append(item)
             if not item.strip():
                 if parts and not parts[-1].endswith((" ", "\n")):
                     parts.append(" ")
@@ -1394,11 +1341,9 @@ def _format_inline_run(items: list[Node | str]) -> tuple[str, str]:
             if item.tag in NON_VISIBLE_TAGS:
                 continue
             if item.tag == "br":
-                raw_parts.append("\n")
                 parts.append("\n")
                 prev_was_element = False
                 continue
-            collect_raw(item)
             sub = item.readable_text()
             if not sub:
                 continue
@@ -1412,8 +1357,7 @@ def _format_inline_run(items: list[Node | str]) -> tuple[str, str]:
 
     clean = "".join(parts)
     clean = re.sub(r"[ \t]*\n[ \t]*", "\n", clean)
-    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-    return clean, "".join(raw_parts)
+    return re.sub(r"\n{3,}", "\n\n", clean).strip()
 
 
 def _trim_inline_items(items: list[Node | str]) -> tuple[Node | str, ...]:
@@ -1615,17 +1559,15 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
         items: tuple[Node | str, ...] | None = None,
         tag: str | None = None,
         clean: str | None = None,
-        raw: str | None = None,
     ) -> None:
         eff_clean = node.readable_text() if clean is None else clean
         if not eff_clean:
             return
-        eff_raw = node.raw_text() if raw is None else raw
         eff_items = (node,) if items is None else items
         eff_tag = node.tag if tag is None else tag
         words = eff_clean.split()
         word_count = len(words)
-        ancestor_tags, ancestor_classes, in_link = _collect_ancestor_info(node)
+        ancestor_classes, in_link = _collect_ancestor_info(node)
         link_count, link_word_count = _count_links_in_items(
             eff_items, in_link_ancestor=in_link, total_words=word_count
         )
@@ -1637,13 +1579,11 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
                 nodes=eff_items,
                 tag=eff_tag,
                 text=eff_clean,
-                raw_text=eff_raw,
                 word_count=word_count,
                 char_count=len(eff_clean),
                 link_count=link_count,
                 link_word_count=link_word_count,
                 context=ctx,
-                ancestor_tags=ancestor_tags,
                 ancestor_classes=ancestor_classes,
                 dom_depth=node.depth,
                 is_hidden=ctx.is_hidden,
@@ -1657,7 +1597,7 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
         pending.clear()
         if not trimmed:
             return
-        clean, raw = _format_inline_run(list(trimmed))
+        clean = _format_inline_run(list(trimmed))
         if not clean:
             return
         if len(trimmed) == 1 and isinstance(trimmed[0], Node):
@@ -1669,7 +1609,7 @@ def extract_blocks(root: Node) -> list[AtomicBlock]:
             dm = re.match(r"^(\S+) \d{4}$", clean)
             if dm and dm.group(1).lower() in MONTH_MAP:
                 return
-        emit_element_block(primary, trimmed, "p" if prose else "#inline", clean, raw)
+        emit_element_block(primary, trimmed, "p" if prose else "#inline", clean)
 
     def walk(node: Node, prose: bool = False) -> None:
         tag = node.tag

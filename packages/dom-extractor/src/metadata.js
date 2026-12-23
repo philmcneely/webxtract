@@ -210,23 +210,15 @@ function isInHead(node, bodyId) {
 }
 
 function normalizeTypes(rawType) {
-  if (typeof rawType === "string") {
-    let t = rawType.trim();
+  const items = typeof rawType === "string" ? [rawType] : Array.isArray(rawType) ? rawType : [];
+  const out = [];
+  for (const item of items) {
+    if (typeof item !== "string") continue;
+    let t = item.trim();
     if (t.includes("/")) t = t.slice(t.lastIndexOf("/") + 1);
-    return t ? [t] : [];
+    if (t && !out.includes(t)) out.push(t);
   }
-  if (Array.isArray(rawType)) {
-    const out = [];
-    for (const item of rawType) {
-      if (typeof item === "string") {
-        let t = item.trim();
-        if (t.includes("/")) t = t.slice(t.lastIndexOf("/") + 1);
-        if (t && !out.includes(t)) out.push(t);
-      }
-    }
-    return out;
-  }
-  return [];
+  return out;
 }
 
 function indexIds(obj, idIndex, depth = 0) {

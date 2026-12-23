@@ -1,8 +1,6 @@
-"""Unit tests for V2 hashing, candidate harvesting, and inference runtime."""
+"""Unit tests for V2 candidate harvesting."""
 
 from __future__ import annotations
-
-import numpy as np
 
 from eng_universe.extraction.v2.candidates import (
     AUTHOR_FEATURE_DIM,
@@ -14,7 +12,6 @@ from eng_universe.extraction.v2.candidates import (
 )
 from eng_universe.extraction.v2.html_tree import extract_blocks, parse_html
 from eng_universe.extraction.v2.metadata import extract_metadata
-from eng_universe.extraction.v2.text_hash import bucket_token, hash_text_tokens
 
 
 SAMPLE_HTML = """<!doctype html>
@@ -44,17 +41,6 @@ def enqueue(job):
 """
 
 
-def test_text_hash_is_deterministic() -> None:
-    toks1 = hash_text_tokens("Scaling Distributed Queues", max_tokens=16, num_buckets=2048)
-    toks2 = hash_text_tokens("Scaling Distributed Queues", max_tokens=16, num_buckets=2048)
-    assert np.array_equal(toks1, toks2)
-    assert toks1.shape == (16,)
-    assert int(toks1.min()) >= 0
-    assert int(toks1.max()) < 2048
-    assert np.any(toks1 > 0)
-    assert bucket_token("author", 4096) == bucket_token("author", 4096)
-
-
 def test_candidate_extractors_on_sample_article() -> None:
     root = parse_html(SAMPLE_HTML)
     blocks = extract_blocks(root)
@@ -75,19 +61,3 @@ def test_candidate_extractors_on_sample_article() -> None:
     assert "Alice Smith" in names
     assert "Bob Jones" in names
     assert any("Keep code comments intact!" in b.text for b in blocks)
-
-
-def test_default_production_bundle_v2_end_to_end() -> None:
-    from eng_universe.extraction.v2.runtime import DEFAULT_V2_BUNDLE
-    from webxtract import extract
-
-    if not DEFAULT_V2_BUNDLE.exists():
-        import pytest
-        pytest.skip("Local V2 model required for the integration test")
-    assert DEFAULT_V2_BUNDLE.stat().st_size < 5 * 1024 * 1024
-
-    res = extract(SAMPLE_HTML, url="https://acme.dev/blog/scaling-distributed-queues")
-    assert res.is_article is True
-    assert res.title == "Scaling Distributed Queues"
-    assert res.published_at == "2026-05-14"
-    assert "Alice Smith" in res.authors

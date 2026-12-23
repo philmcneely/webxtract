@@ -1,15 +1,13 @@
-import { readFileSync as readManifest } from "node:fs";
-const { version } = JSON.parse(readManifest(new URL("../../package.json", import.meta.url)));
-import { skipRuns } from "./tokenizer.mjs";
-import { zlibAsync } from "@gfx/zopfli";
-import { brotliCompressSync } from "node:zlib";
-
-import { specialize, packedWeights } from "./compile.mjs";
-import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 import fs from "node:fs";
+import { brotliCompressSync, gzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { zlibAsync } from "@gfx/zopfli";
+import { skipRuns } from "./tokenizer.mjs";
+import { specialize, packedWeights } from "./compile.mjs";
 import { generate } from "./entities.mjs";
+
+const { version } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url)));
 const base = fileURLToPath(new URL("../../", import.meta.url));
 const output = base + "research/v10/build/";
 fs.mkdirSync(output, { recursive: true });
@@ -29,7 +27,7 @@ for (const platform of ["node", "browser"]) {
     // Only shorten private parser, tree and feature fields. Keep the public
     // result schema, input attributes and structured metadata intact.
     mangleProps:
-      /^(?:sectionStart|sequenceIndex|currentSequence|startIndex|endIndex|treeIndex|baseState|runConsumed|entityStart|fastForwardTo|bufferOffset|foreignContext|decodeMode|startEntity|isSpecial|attribname|attribvalue|writeIndex|emitCodePoint|onclosetag|ontext|onopentag|onattrib|onselfclosingtag|onprocessinginstruction|oncomment|oncdata|isHidden|isSrOnly|nodeId|blockIdx|rawMatch|inCode|inForm|findAll|ancestors|descendants|iterElements|charCount|linkCount|spacedText|entityType|pageTitleStripped|ogSiteName|twitterTitle|rawValue|inArticle|inMain|inHeader|inFooter|inNav|inButton|inAside|chromeClassFlags|extractionClassFlags|metaAuthors|metaDates|linkWordCount|jsonldArticles|isModifiedOnly)$/,
+      /^(?:sectionStart|sequenceIndex|currentSequence|startIndex|endIndex|treeIndex|baseState|runConsumed|entityStart|fastForwardTo|bufferOffset|foreignContext|decodeMode|startEntity|isSpecial|attribname|attribvalue|writeIndex|emitCodePoint|onclosetag|ontext|onopentag|onselfclosingtag|onprocessinginstruction|oncomment|oncdata|isHidden|isSrOnly|nodeId|rawMatch|inCode|inForm|findAll|ancestors|descendants|iterElements|charCount|linkCount|spacedText|entityType|pageTitleStripped|ogSiteName|twitterTitle|rawValue|inArticle|inMain|inHeader|inFooter|inNav|inButton|inAside|chromeClassFlags|extractionClassFlags|metaAuthors|metaDates|linkWordCount|jsonldArticles|isModifiedOnly)$/,
     minify: true,
     charset: "utf8",
     target: "es2022",
@@ -84,13 +82,4 @@ fs.writeFileSync(output + "batch.mjs", adapter.outputFiles[0].contents);
 console.log(
   "worker gzip",
   gzipSync(adapter.outputFiles[0].contents, { level: 9 }).length,
-);
-for (const target of ["node", "browser"]) {
-  fs.copyFileSync(base + "src/index.d.ts", output + target + ".d.mts");
-}
-fs.writeFileSync(
-  output + "batch.d.mts",
-  fs
-    .readFileSync(base + "src/batch.d.ts", "utf8")
-    .replace("./index.js", "./node.mjs"),
 );

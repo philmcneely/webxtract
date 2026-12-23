@@ -204,9 +204,8 @@ export function bylines(meta, root, blocks, key) {
   const earliest = all.findIndex(
     (z) => z.credit || z.by || z.sig || z.linkedName,
   );
-  const counts = Array.from({ length: 18 }, (_, j) =>
-    all.reduce((n, z) => n + z.bits[j], 0),
-  );
+  const count = (j) => all.reduce((n, z) => n + z.bits[j], 0);
+  const c0 = count(0), c3 = count(3), c5 = count(5), c6 = count(6), c8 = count(8);
   const named = all.filter((z) => z.bits.slice(0, 5).some(Boolean)).length;
   return all.map((z, i) => {
     const s = z.value,
@@ -218,11 +217,11 @@ export function bylines(meta, root, blocks, key) {
         ...z.bits,
         leads[i] === closest,
         i === earliest,
-        counts[0],
-        counts[3],
-        counts[5],
-        counts[6],
-        counts[8],
+        c0,
+        c3,
+        c5,
+        c6,
+        c8,
         z.hits,
         levels[i],
         i,

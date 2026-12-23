@@ -633,23 +633,6 @@ export class V2Node {
     return parts.join("");
   }
 
-  text() {
-    if (this.isRawText) {
-      return this.children.filter((c) => typeof c === "string").join("");
-    }
-    const parts = [];
-    const walk = (n) => {
-      for (const ch of n.children) {
-        if (typeof ch === "string") parts.push(ch);
-        else if (NON_VISIBLE_TAGS.has(ch.tag)) continue;
-        else if (ch.tag === "br") parts.push(" ");
-        else walk(ch);
-      }
-    };
-    walk(this);
-    return parts.join("").replace(WS_RE, " ").trim();
-  }
-
   spacedText() {
     if (this.isRawText) {
       return this.children.filter((c) => typeof c === "string").join("").trim();

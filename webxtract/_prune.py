@@ -9,24 +9,7 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 
-_VOID_TAGS = frozenset(
-    {
-        "area",
-        "base",
-        "br",
-        "col",
-        "embed",
-        "hr",
-        "img",
-        "input",
-        "link",
-        "meta",
-        "param",
-        "source",
-        "track",
-        "wbr",
-    }
-)
+from eng_universe.extraction.v2.html_tree import VOID_ELEMENTS as _VOID_TAGS
 
 _PRUNE_RE = re.compile(
     r"<(?:!--|(\/?)(script|style|svg|nav|footer|noscript|form|aside)\b(?:[^>\"'<]|\"[^\"]*\"|'[^']*')*>)",
@@ -151,7 +134,6 @@ def restore_sections(html: str, pairs: dict[str, str]) -> str:
 def trim_page(s: str) -> str:
     """Skip complete auxiliary sections while preserving JSON-LD and React streams."""
     pairs: dict[str, str] | None = {}
-    pairs_disabled = False
     out_parts: list[str] = []
     pos = 0
     tag = ""
@@ -174,23 +156,17 @@ def trim_page(s: str) -> str:
             j = s.find(end_marker, cursor)
             if j < 0:
                 return s
-            if (
-                not pairs_disabled
-                and t == "script"
-                and not tag
-                and not _LD_JSON_RE.search(m.group(0))
-            ):
+            is_ld_json = bool(t and _LD_JSON_RE.search(m.group(0)))
+            if pairs is not None and t == "script" and not tag and not is_ld_json:
                 tail = s[max(cursor, j - 128) : j]
                 if "$R" in tail:
                     call = _RC_RS_RE.search(tail)
                     if call:
-                        assert pairs is not None
                         pairs[call.group(2) or call.group(3)] = call.group(1) or call.group(4)
                         if len(pairs) > 64:
                             pairs = None
-                            pairs_disabled = True
             cursor = j + len(end_marker)
-            if not tag and (not t or not _LD_JSON_RE.search(m.group(0))):
+            if not tag and not is_ld_json:
                 out_parts.append(s[pos : m.start()])
                 pos = cursor
             continue

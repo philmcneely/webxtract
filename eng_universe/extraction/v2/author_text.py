@@ -19,7 +19,6 @@ __all__ = [
     "clean_author_span",
     "is_org_like_name",
     "normalize_author_key",
-    "parse_author_names",
 ]
 
 
@@ -957,8 +956,9 @@ def _looks_like_handle_for_name(token: str, prev_name: str) -> bool:
     if " " in token or not prev_name:
         return False
     norm_tok = re.sub(r"[^a-z0-9]", "", token.casefold())
-    norm_prev = re.sub(r"[^a-z0-9]", "", normalize_author_key(prev_name))
-    prev_parts = normalize_author_key(prev_name).split()
+    prev_key = normalize_author_key(prev_name)
+    norm_prev = re.sub(r"[^a-z0-9]", "", prev_key)
+    prev_parts = prev_key.split()
     if not norm_tok or not norm_prev:
         return False
 
@@ -1168,6 +1168,15 @@ def _should_keep_org_with_conjunction(text: str) -> bool:
     return True
 
 
+_DOMAIN_ROLE_WORDS = frozenset({
+    "privacy", "safety", "security", "cloud", "data", "platform",
+    "product", "engineering", "infrastructure", "research", "trust",
+    "marketing", "design", "operations", "analytics", "ecosystem",
+    "payments", "developer", "enterprise", "intelligence", "systems",
+    "services", "solutions", "strategy", "architecture", "growth",
+})
+
+
 def _strip_inline_role_and_split_cards(chunk: str) -> tuple[list[str], bool, bool]:
     """Strip inline role suffixes from a chunk; also splits flat Name Role Name Role cards.
 
@@ -1250,13 +1259,6 @@ def _strip_inline_role_and_split_cards(chunk: str) -> tuple[list[str], bool, boo
             after_pos = tail_tokens[i + 1].start()
             after_str = role_tail[after_pos:]
             after_words = [t.strip(",.;:") for t in after_str.split()[:3]]
-            _DOMAIN_ROLE_WORDS = frozenset({
-                "privacy", "safety", "security", "cloud", "data", "platform",
-                "product", "engineering", "infrastructure", "research", "trust",
-                "marketing", "design", "operations", "analytics", "ecosystem",
-                "payments", "developer", "enterprise", "intelligence", "systems",
-                "services", "solutions", "strategy", "architecture", "growth",
-            })
             if (
                 _looks_like_person_prefix(after_words[:2])
                 and not any(w.lower() in _DOMAIN_ROLE_WORDS for w in after_words[:2])
@@ -1915,12 +1917,3 @@ def clean_author_span(
         had_secondary_credit=had_secondary_credit,
         is_org_like=is_org,
     )
-
-
-def parse_author_names(
-    text: str,
-    segments: Sequence[str] | None = None,
-) -> list[str]:
-    """Parse and normalize raw author byline text (and optional DOM segments) into names."""
-
-    return clean_author_span(text, segments=segments).names

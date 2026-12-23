@@ -4,8 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
-import { parseHTML } from "linkedom";
-import { marked } from "marked";
+import { plain, tokens, f1Tokens as f1 } from "../research/v10/bench/compatibility.mjs";
 import { extract } from "../dist/index.js";
 import * as browser from "../../../site/webxtract.browser.mjs";
 
@@ -42,54 +41,6 @@ if (files.length !== 250) throw new Error("Expected all 250 HTML pages");
 globalThis.fetch = async () => {
   throw new Error("Offline benchmark");
 };
-const blocks = new Set(
-  "p h1 h2 h3 h4 h5 h6 pre div li ul ol table td th tr blockquote header footer aside nav figure figcaption br hr dt dd dl section main article address details summary caption".split(
-    " ",
-  ),
-);
-function plain(markdown, isHtml = false) {
-  const doc = parseHTML(
-    "<html><body>" +
-      (isHtml ? markdown : marked.parse(markdown)) +
-      "</body></html>",
-  ).document;
-  const out = [];
-  function visit(n) {
-    if (n.nodeType === 3) {
-      out.push(n.nodeValue);
-      return;
-    }
-    if (
-      n.nodeType !== 1 ||
-      ["script", "style", "template", "noscript"].includes(n.localName)
-    )
-      return;
-    const br = blocks.has(n.localName);
-    if (br) out.push(" ");
-    for (let ch = n.firstChild; ch; ch = ch.nextSibling) visit(ch);
-    if (br) out.push(" ");
-  }
-  visit(doc.body);
-  return out.join("").replace(/\s+/gu, " ").trim();
-}
-const tokens = (s) =>
-  (s || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) || [];
-function f1(a, b) {
-  const count = new Map();
-  for (const word of a) count.set(word, (count.get(word) || 0) + 1);
-  let hits = 0;
-  for (const word of b) {
-    const left = count.get(word);
-    if (left) {
-      hits++;
-      count.set(word, left - 1);
-    }
-  }
-  return hits ? (2 * hits) / (a.length + b.length) : 0;
-}
 const counts = {
   article: 0,
   text: 0,

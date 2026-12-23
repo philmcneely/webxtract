@@ -2,7 +2,17 @@ import { outputFormats } from "../../src/formats.js";
 import { features } from "./features.js";
 import * as forests from "./forest.js";
 import { renderDocument, spanRange } from "../../src/document.js";
-import { bodyTextOf } from "../../src/selection.js";
+
+function bodyTextOf(v) {
+  if (v.tag !== "table" || !v.text.startsWith("- ") || !v.text.includes("\n  - ")) return v.text;
+  const rows = [];
+  for (const row of v.element.findAll("tr")) {
+    if (row.ancestors().find((a) => a.tag === "table") !== v.element) continue;
+    const cells = row.children.filter((c) => c.tag === "th" || c.tag === "td");
+    if (cells.length) rows.push(cells.map((c) => c.spacedText()).join(" | "));
+  }
+  return rows.join("\n") || v.text;
+}
 
 export const modelVersion = __WEBXTRACT_VERSION__;
 export class ExtractError extends Error {

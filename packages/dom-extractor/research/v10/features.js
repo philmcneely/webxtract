@@ -243,7 +243,7 @@ export function features(html, document = true, url = null) {
   const root = parseHtml(trimPage(html, true)),
     datelines = [],
     blocks = extractBlocks(root, datelines),
-    schema = [],
+    schema = document ? [] : null,
     meta = extractMetadata(root, schema);
   const stats = new Map(),
     paths = [],
@@ -319,9 +319,9 @@ export function features(html, document = true, url = null) {
     !z
       ? [0, 0, 0]
       : (z.siblingVector ??= [
-          z?.repeated?.n || 0,
-          z?.ordinal || 0,
-          ratio(z?.words || 0, z?.repeated?.words),
+          z.repeated?.n || 0,
+          z.ordinal || 0,
+          ratio(z.words || 0, z.repeated?.words),
         ]);
   const labels = new Map();
   const depthStats = (path) => {

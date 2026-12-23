@@ -44,7 +44,7 @@ function renderGpuChart({ gridId, pillsId, metrics, activeKey, onSelect, rows, h
   $(pillsId).innerHTML = metrics
     .map(
       (x) =>
-        `<button class="chart-pill ${x.key === activeKey ? "active" : ""}" data-chart-key="${x.key}" role="tab" aria-selected="${x.key === activeKey}"${x.tip ? ` data-tip="${esc(x.tip)}"` : ""}>${esc(x.label)}</button>`,
+        `<button class="chart-pill ${x.key === activeKey ? "active" : ""}" data-chart-key="${x.key}" role="tab" aria-selected="${x.key === activeKey}">${esc(x.label)}</button>`,
     )
     .join("");
 

@@ -33,71 +33,6 @@ import {
 import { equation, mathText, mathMarkdown } from "./equations.js";
 import { collectNotes } from "./notes.js";
 
-function selectRoot(all, root) {
-  const rich = all.find(
-    (n) => n.attrs["data-testid"] === "twitterArticleRichTextView",
-  );
-  if (rich) return rich;
-  const post = all.find((n) => n.attrs.id === "postContent");
-  if (post) return post;
-  const feed = all.filter((n) => /\bfeedCommentBody-/.test(cls(n)));
-  if (feed.length) {
-    const primary = feed.find((n) =>
-      n.ancestors().some((v) => /\bfeedPermalinkUnit-/.test(cls(v))),
-    );
-    if (primary) return primary;
-    const title = norm(text(all.find((n) => n.tag === "title"))).toLowerCase();
-    return (
-      feed.find((n) => {
-        const intro = norm(text(n)).slice(0, 32).toLowerCase();
-        return intro && title.includes(intro);
-      }) || feed.reduce((a, b) => (text(a).length > text(b).length ? a : b))
-    );
-  }
-  // Recover hidden server-rendered stories only with a heading and substantive prose.
-  const hidden = all.find(
-    (n) =>
-      n.attrs.hidden != null &&
-      n.tag === "div" &&
-      n.attrs.role !== "tabpanel" &&
-      !n.ancestors().some((v) => v.attrs.role === "tabpanel") &&
-      find(n, (x) => x.tag === "h1") &&
-      find(n, (x) => x.tag === "p" && text(x).length > 100),
-  );
-  if (
-    hidden &&
-    !all.some(
-      (n) =>
-        n.tag === "p" &&
-        text(n).length > 100 &&
-        !n.context.isHidden &&
-        !n.ancestors().some((v) => v.attrs.hidden != null),
-    )
-  )
-    return hidden;
-  const issue = all.find((n) => n.attrs["data-testid"] === "issue-body");
-  if (issue) return issue;
-  const primary = all.find((n) =>
-    /(?:^|\s)(?:mdx-content|js-article-content|article-text|css-article|single_post__content|markdown-preview-view|letter-body|mw-parser-output)(?:\s|$)/.test(
-      cls(n),
-    ),
-  );
-  if (primary) return primary;
-  const newsletter = all.find(
-    (n) => n.classes().includes("markup") && n.classes().includes("body"),
-  );
-  if (newsletter) return newsletter;
-  const articles = all.filter((n) => n.tag === "article");
-  if (articles.length === 1) return articles[0];
-  const page = all.find((n) => n.attrs.id === "page-content");
-  if (page) return page;
-  return (
-    all.find((n) => n.tag === "main") ||
-    all.find((n) => n.tag === "body") ||
-    root
-  );
-}
-
 function ignored(n) {
   const { tag: t, attrs: a } = n,
     c = cls(n);
@@ -290,25 +225,6 @@ function picture(n, base) {
   return { src, alt };
 }
 
-// On substantial articles, use the classifier's first and last blocks as
-// boundaries. For short documents and specialized layouts, keep the selected root.
-function articleRange(main, all, root, model, blocks, notes) {
-  const picked = model.bodyBlockIds.map((i) => blocks[i]);
-  const explicit =
-    /\b(single_post__content|mdx-content|js-article-content|feedCommentBody|mw-parser-output|letter-body)\b/.test(
-      cls(main),
-    ) ||
-    main.attrs["data-testid"] === "twitterArticleRichTextView" ||
-    ["postContent", "page-content"].includes(main.attrs.id);
-  const article =
-    !explicit &&
-    model.isArticle &&
-    picked.length >= 1 &&
-    model.bodyText?.length >= 200 &&
-    picked.some((b) => b.wordCount >= 12);
-  return spanRange(main, all, root, blocks, notes, picked, article);
-}
-
 // Apply model-selected endpoints without discarding adjacent figures or
 // linked notes. The calling engine decides whether the input needs clipping.
 export function spanRange(main, all, root, blocks, notes, picked, article) {
@@ -450,52 +366,6 @@ function announcement(data, base, embeds) {
   return join(parts);
 }
 
-function selectArticle(all, root, model, blocks, notes) {
-  return articleRange(
-    selectRoot(all, root),
-    all,
-    root,
-    model,
-    blocks,
-    notes,
-  );
-}
-
-function projectArticle(model, plain, main, thread, cleanedStructure, equations, codeBlocks, footnotes) {
-  // Preserve the model's prose selection for long articles. Short pages,
-  // structured content and threads rely on the document renderer. A large
-  // length discrepancy suggests a missed section or competing region.
-  const bodyText =
-    model.isArticle &&
-    !thread &&
-    !cleanedStructure &&
-    !equations.length &&
-    !codeBlocks.length &&
-    !footnotes.length &&
-    model.bodyText?.length >= 1200 &&
-    plain.length > model.bodyText.length * 0.63 &&
-    !(
-      find(
-        main,
-        (n) =>
-          n.tag === "table" && !/nutrition/i.test(cls(n) + " " + n.attrs.id),
-      ) &&
-      plain.length > model.bodyText.length * 1.1 &&
-      plain.endsWith(model.bodyText.slice(-64)) &&
-      plain.startsWith(model.bodyText.slice(0, 64))
-    ) &&
-    plain.length < model.bodyText.length * 1.65
-      ? model.bodyText
-      : plain || model.bodyText;
-  return bodyText;
-}
-
-export function documentContent(root, url, model, blocks, meta, schema, formats) {
-  return renderDocument(root, url, model, blocks, meta, schema, selectArticle, projectArticle, formats);
-}
-
-// Both engines render the same tree. Selection and projection are provided
-// separately so an alternate engine need not ship the v9 selection policy.
 export function renderDocument(root, url, model, blocks, meta, schema, select, project, formats) {
   // The article pipeline strips asides and scripts for speed. Here we also
   // need off-page notes, math sources and alternate image URLs.

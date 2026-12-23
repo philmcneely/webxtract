@@ -108,33 +108,18 @@ function expandYear(rawY) {
 
 function parseEpochValue(raw) {
   const s = raw.trim();
-  if (EPOCH_13_RE.test(s)) {
-    const ms = Number(s);
-    if (ms >= MIN_EPOCH_MS && ms <= MAX_EPOCH_MS) {
-      const dt = new Date(ms);
-      const iso = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
-      return {
-        iso, rawMatch: s, formatKind: "epoch_ms",
-        hasPublishedCue: false, hasUpdatedCue: false, hasReadingTime: false,
-        isPressDateline: false, isAmbiguous: false, start: 0, end: s.length,
-      };
-    }
+  const isMs = EPOCH_13_RE.test(s);
+  if (!isMs && !EPOCH_10_RE.test(s)) return null;
+  const val = Number(s);
+  if (isMs ? val < MIN_EPOCH_MS || val > MAX_EPOCH_MS : val < MIN_EPOCH_S || val > MAX_EPOCH_S)
     return null;
-  }
-  if (EPOCH_10_RE.test(s)) {
-    const sec = Number(s);
-    if (sec >= MIN_EPOCH_S && sec <= MAX_EPOCH_S) {
-      const dt = new Date(sec * 1000);
-      const iso = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
-      return {
-        iso, rawMatch: s, formatKind: "epoch_s",
-        hasPublishedCue: false, hasUpdatedCue: false, hasReadingTime: false,
-        isPressDateline: false, isAmbiguous: false, start: 0, end: s.length,
-      };
-    }
-    return null;
-  }
-  return null;
+  const dt = new Date(isMs ? val : val * 1000);
+  const iso = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  return {
+    iso, rawMatch: s, formatKind: isMs ? "epoch_ms" : "epoch_s",
+    hasPublishedCue: false, hasUpdatedCue: false, hasReadingTime: false,
+    isPressDateline: false, isAmbiguous: false, start: 0, end: s.length,
+  };
 }
 
 function contextFlags(text, start, end, defaultPublished = false) {
@@ -254,47 +239,4 @@ export function parseDateString(value, { allowEpoch = true } = {}) {
   if (!/\d{4}|\d[/. -]\d/.test(s)) return null;
   const mentions = extractDateMentionsFromText(s);
   return mentions.length > 0 ? mentions[0] : null;
-}
-
-export function extractDateFromElement(node) {
-  const attrs = node?.attrs;
-  if (!attrs) return null;
-  if (attrs.datetime) {
-    const p = parseDateString(attrs.datetime, { allowEpoch: true });
-    if (p) return p;
-  }
-  const dy = attrs["data-year"];
-  const dm = attrs["data-month"];
-  const dd = attrs["data-day"];
-  if (dy && dm && dd) {
-    const y = Number.parseInt(dy.trim(), 10);
-    const d = Number.parseInt(dd.trim(), 10);
-    const dmClean = dm.trim();
-    const m = /^\d+$/.test(dmClean)
-      ? Number.parseInt(dmClean, 10)
-      : (MONTH_MAP[dmClean.replace(/\.$/, "").toLowerCase()] ?? 0);
-    const iso = validateYmd(y, m, d);
-    if (iso) {
-      return {
-        iso,
-        rawMatch: `${dy.trim()}-${dm.trim()}-${dd.trim()}`,
-        formatKind: "data_attrs",
-        hasPublishedCue: Boolean(node.context?.extractionClassFlags?.has("publish")),
-        hasUpdatedCue: false,
-        hasReadingTime: false,
-        isPressDateline: false,
-        isAmbiguous: false,
-        start: 0,
-        end: 0,
-      };
-    }
-  }
-  for (const key of ["content", "data-date", "data-published", "data-publish-date", "data-timestamp"]) {
-    const val = attrs[key];
-    if (val) {
-      const p = parseDateString(val, { allowEpoch: key === "data-timestamp" });
-      if (p) return p;
-    }
-  }
-  return null;
 }
