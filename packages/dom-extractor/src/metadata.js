@@ -16,6 +16,8 @@ const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const ARTICLE_TYPES = new Set([
   "Article", "BlogPosting", "NewsArticle", "TechArticle", "SocialMediaPosting",
   "ScholarlyArticle", "Report", "OpinionNewsArticle", "AnalysisNewsArticle",
+  "AdvertiserContentArticle", "SatiricalArticle", "AskPublicNewsArticle",
+  "BackgroundNewsArticle", "ReportageNewsArticle", "ReviewNewsArticle",
   "LiveBlogPosting", "DiscussionForumPosting", "Posting",
 ]);
 const WEBPAGE_TYPES = new Set(["WebPage", "ItemPage", "CollectionPage"]);

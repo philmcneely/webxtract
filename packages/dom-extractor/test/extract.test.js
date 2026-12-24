@@ -155,6 +155,38 @@ test("a brief article keeps its ending and omits the trailing navigation", async
   assert.ok(result.bodyText.endsWith(end));
 });
 
+test("article subtypes in a JSON-LD graph supply the publication day", async () => {
+  const stamp = "2024-05-17T09:00:00+02:00";
+  const schema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", datePublished: "2020-01-01" },
+      { "@type": "AdvertiserContentArticle", headline: title, datePublished: stamp,
+        dateCreated: "2024-05-12", dateModified: "2024-05-19" },
+    ],
+  };
+  const html = `<script type="application/ld+json">${JSON.stringify(schema)}</script>
+    <article><h1>${title}</h1>${body}</article>`;
+  for (const formats of [["text"], ["markdown"]]) {
+    const result = await extract(html, { formats });
+    assert.equal(result.publishedAt, "2024-05-17");
+    assert.equal(result.publishedAtRaw, stamp);
+  }
+});
+
+test("visible Ukrainian and Russian datelines work without structured metadata", async () => {
+  for (const [raw, iso] of [
+    ["22 грудня 2026", "2026-12-22"],
+    ["29 ФЕВРАЛЯ 2024", "2024-02-29"],
+    ["31 квітня 2025", null],
+  ]) {
+    const html = `<article><h1>${title}</h1><div><span>Дата:</span> ${raw}</div>${body}</article>`;
+    const result = await extract(html);
+    assert.equal(result.publishedAt, iso);
+    assert.equal(result.publishedAtRaw, iso ? raw : null);
+  }
+});
+
 test("an essay keeps its month dateline and ignores a quoted email date", async () => {
   const html = `<head><title>${title}</title></head><body>
     <table><tr><td><img></td><td><table><tr><td><font>

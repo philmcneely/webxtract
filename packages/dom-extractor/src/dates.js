@@ -21,6 +21,11 @@ export const MONTH_MAP = Object.freeze({
   juni: 6, juli: 7, oktober: 10, okt: 10, dezember: 12, dez: 12,
   enero: 1, ene: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7,
   agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12, dic: 12,
+  // Ukrainian and Russian use the genitive after a day number.
+  січня: 1, лютого: 2, березня: 3, квітня: 4, травня: 5, червня: 6,
+  липня: 7, серпня: 8, вересня: 9, жовтня: 10, листопада: 11, грудня: 12,
+  января: 1, февраля: 2, марта: 3, апреля: 4, мая: 5, июня: 6,
+  июля: 7, августа: 8, сентября: 9, октября: 10, ноября: 11, декабря: 12,
 });
 
 const MONTH_ALT = Object.keys(MONTH_MAP)
