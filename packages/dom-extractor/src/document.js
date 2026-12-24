@@ -192,9 +192,45 @@ function ignored(n) {
     )
   )
     return true;
-  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|share-buttons?|social-share|site-header|nocontent|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscription-widget|subscribe-form|byline)(?:\s|$)/i.test(
+  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|post[-_]tags|share[-_]?(?:buttons?|bar|wrapper)|social[-_](?:share|bar)|comments?[-_]link|site-header|nocontent|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscription-widget|subscribe-form|byline)(?:\s|$)/i.test(
     c + " " + (a.id || ""),
   );
+}
+
+// Some layouts put the lead photo just before the headline, outside the
+// article body. Render only the adjacent image and caption, never their UI.
+function headlinePhoto(main, title, render) {
+  if (!main.parent || !title) return;
+  const siblings = kids(main.parent);
+  const index = siblings.findIndex(
+    (n) =>
+      n.tag === "h1" &&
+      n.nodeId < main.nodeId &&
+      !n.context.isHidden &&
+      norm(text(n)) === title,
+  );
+  const group = siblings[index - 1];
+  if (
+    !group ||
+    !/^(figure|div)$/.test(group.tag) ||
+    group.context.isHidden ||
+    ignored(group) ||
+    control(group)
+  )
+    return;
+  const parts = kids(group);
+  const img = parts.find((n) => n.tag === "img");
+  const cap = img && parts[parts.indexOf(img) + 1];
+  if (
+    !cap ||
+    img.context.isHidden ||
+    cap.context.isHidden ||
+    !(cap.tag === "figcaption" || /(?:^|[-_\s])caption(?:\s|$)/i.test(cls(cap))) ||
+    !norm(text(cap))
+  )
+    return;
+  const photo = render(img);
+  if (photo.md) return join([photo, render(cap)], "\n\n");
 }
 
 // A page can contain several notes with independent image grids. Never use
@@ -1655,13 +1691,15 @@ export function renderDocument(
     kids(main.parent).find((n) => n.classes().includes("email-meta"));
   const intro = all.find((n) => n.classes().includes("single_post__excerpt"));
   if (letter) for (const n of letter.iterElements()) bounds.delete(n);
-  const content =
-    thread ||
-    (letter
-      ? join([render(letter), render(main)])
-      : intro && main.classes().includes("single_post__content")
-        ? join([render(intro), render(main)])
-        : render(main));
+  const prefix =
+    letter || (intro && main.classes().includes("single_post__content") && intro);
+  let content = thread;
+  if (!content) {
+    const lead =
+      !firstHeading && !bounds.size && headlinePhoto(main, model.title, render);
+    content = prefix ? join([render(prefix), render(main)]) : render(main);
+    if (lead) content = join([lead, content], "\n\n");
+  }
   if (longform && !thread) {
     const view = main
       .ancestors()

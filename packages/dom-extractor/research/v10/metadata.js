@@ -17,9 +17,11 @@ export function refineMetadata(f, result, names, url) {
   const explicit = new Set(
     tags
       .filter((n) =>
-        /^(?:article:)?author$/i.test(n.attrs.name || n.attrs.property),
+        /^(?:(?:og:)?article:)?author$/i.test(
+          n.attrs.name || n.attrs.property,
+        ),
       )
-      .map((n) => n.attrs.content),
+      .map((n) => norm(n.attrs.content || "")),
   );
   const [author] = explicit;
   const overrides = {};
