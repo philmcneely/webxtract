@@ -358,13 +358,24 @@ button, input {
 }
 
 #demo .wx-examples {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 20px;
   margin-top: 13px;
   color: var(--quiet);
   font: 13px/1.55 var(--mono);
+}
+
+#demo .wx-group-label {
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 27px;
+}
+
+#demo .wx-examples [role=group] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
 }
 
 #demo .wx-examples button {
@@ -544,6 +555,38 @@ button, input {
 
 #demo code { font-family: var(--mono); }
 #demo #demo-source { display: block; }
+#demo [data-view=html] #demo-source { counter-reset: line; }
+.html-line {
+  display: block;
+  position: relative;
+  padding-left: calc(5.5ch + var(--depth) * 2ch);
+}
+.html-line::before {
+  counter-increment: line;
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 4ch;
+  white-space: nowrap;
+  text-align: right;
+  color: #84867a;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.html-tag { color: #774379; font-weight: 600; }
+.html-tag > span { font-weight: 400; }
+.html-punctuation { color: var(--muted); }
+.source-linked { cursor: pointer; }
+.source-linked.is-linked {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--sheet));
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.html-attr { color: #1657a1; }
+.html-value { color: #156343; word-break: break-all; }
 .json-key { color: #774379; }
 .json-key.json-primary { color: #512455; font-weight: 700; }
 .json-string { color: #156343; }
@@ -585,7 +628,7 @@ button, input {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-#demo .wx-body.field-highlight, #demo .wx-body .field-highlight {
+#demo .wx-body.field-highlight, #demo .wx-body :is(p, div, li, section, ol, ul, blockquote, pre, table, figure, h1, h2, h3, img).field-highlight {
   box-shadow: -4px 0 var(--accent), 0 0 0 4px var(--accent-soft);
 }
 .json-field:focus { outline: none; }
@@ -682,6 +725,13 @@ button, input {
 #demo .wx-body :is(th, td) { padding: .4em .55em; border: 1px solid var(--rule); }
 #demo .wx-body th, #demo .wx-body table:not(:has(th)) tr:first-child td { background: var(--paper-raised); font-weight: 600; }
 #demo .wx-body th { text-align: left; }
+#demo :is([data-view=html], [data-view=markdown]) .wx-body .field-highlight,
+#demo :is([data-view=html], [data-view=markdown]) .wx-body :is(table, thead, tbody, tfoot, tr).field-highlight :is(td, th) {
+  background-color: color-mix(in srgb, var(--accent) 14%, var(--sheet));
+}
+#demo :is([data-view=html], [data-view=markdown]) .wx-body :is(td, th).field-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
 #demo .wx-body hr { border: 0; border-top: 1px solid var(--rule); }
 
 @container (min-width: 721px) and (max-width: 940px) {
@@ -708,6 +758,7 @@ button, input {
   #demo #json-jumps button { padding-inline: 4px; }
   #demo .wx-start { padding-block: 16px; }
   #demo .wx-examples { gap: 4px 14px; }
+  #demo .wx-examples [role=group] { column-gap: 12px; }
   #demo .wx-field { gap: 7px; padding-left: 10px; }
   #demo .wx-views { width: 100%; gap: 2px; }
   #demo .wx-views button, #demo .wx-original { padding-inline: 4px; font-size: 12px; min-height: 38px; }

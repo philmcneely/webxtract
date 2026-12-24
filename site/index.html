@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=9858ea559b" />
+  <link rel="stylesheet" href="./style.css?v=5f836a2869" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -49,7 +49,7 @@
     <!-- Hero -->
     <section class="hero">
       <h1>A 99KB machine learning library for extracting articles from HTML</h1>
-      <p>A small model that extracts structured fields from raw HTML in 4&nbsp;ms on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>.</p>
+      <p>A small model that extracts structured fields from raw HTML in 4&nbsp;ms on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>. Free and open source.</p>
       <button id="copy-install" type="button" aria-label="Copy npm install webxtract">
         <span class="muted">$</span><span id="install-command">npm install webxtract</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="2.5" width="13" height="15" rx="1"/><path d="M4 7H3v14h12v-1"/></svg>
@@ -77,24 +77,34 @@
           </form>
           <div class="wx-alert" role="alert" hidden></div>
           <div class="wx-examples" role="group" aria-label="Example articles">
-            <button type="button" data-open="markdown" title="Wikipedia · Self-replicating machine"
-              data-url="https://en.wikipedia.org/wiki/Self-replicating_machine">Wikpedia</button>
-            <button type="button" data-open="json" data-default data-highlight="publishedAt" title="Completely Delicious · Chocolate cookies"
-              data-url="https://www.completelydelicious.com/soft-chewy-chocolate-cookies/">Baking recipe</button>
-            <button type="button" data-open="markdown" data-focus="table" title="Anthropic · Claude Opus 5.5 benchmarks"
-              data-url="https://www.anthropic.com/claude-opus-5-5">Table</button>
-            <button type="button" data-open="markdown" data-focus="blockquote" title="Substack · Climate interviews"
-              data-url="https://sustainabilitynews.substack.com/p/whats-next-in-climate-tech-here-are">Blockquotes</button>
-            <button type="button" data-open="markdown" data-focus="pre" title="Cloudflare · Rust cache structures"
-              data-url="https://blog.cloudflare.com/dns-cache-memory-optimization-1111/">Code blocks</button>
-            <button type="button" data-open="json" data-focus="img" title="Stephen Bay · Landscape photography"
-              data-url="https://stephenbayphotography.com/blog/my-creative-process-for-landscape-photography/">Images</button>
-            <button type="button" data-open="html" data-focus="section > ol" title="PubMed Central · 36 references"
-              data-url="https://pmc.ncbi.nlm.nih.gov/articles/PMC9902068/">Research paper</button>
-            <button type="button" data-open="markdown" title="Paul Graham · Nested layout tables"
-              data-url="https://paulgraham.com/schlep.html">Legacy HTML</button>
-            <button type="button" data-open="json" data-focus="footnotes" title="Gwern · Design of This Website"
-              data-url="https://gwern.net/design">Footnotes</button>
+            <span class="wx-group-label" id="examples-articles">Articles</span>
+            <div role="group" aria-labelledby="examples-articles">
+              <button type="button" data-open="html" title="Wikipedia · Self-replicating spacecraft"
+                data-url="https://en.wikipedia.org/wiki/Self-replicating_spacecraft">Wikipedia</button>
+              <button type="button" data-open="json" data-default data-highlight="publishedAt" title="Completely Delicious · Chocolate cookies"
+                data-url="https://www.completelydelicious.com/soft-chewy-chocolate-cookies/">Baking recipe</button>
+              <button type="button" data-open="html" title="arXiv · Interfaze: The Future of AI is built on Task-Specific Small Models"
+                data-url="https://arxiv.org/html/2602.04101v2">Research paper</button>
+            </div>
+            <span class="wx-group-label" id="examples-features">Features</span>
+            <div role="group" aria-labelledby="examples-features">
+              <button type="button" data-open="markdown" data-focus="table" title="Anthropic · Claude Opus 5.5 benchmarks"
+                data-url="https://www.anthropic.com/claude-opus-5-5">Table</button>
+              <button type="button" data-open="markdown" data-focus="blockquote" title="Substack · Climate interviews"
+                data-url="https://sustainabilitynews.substack.com/p/whats-next-in-climate-tech-here-are">Blockquotes</button>
+              <button type="button" data-open="markdown" data-focus="pre" title="Cloudflare · Rust cache structures"
+                data-url="https://blog.cloudflare.com/dns-cache-memory-optimization-1111/">Code blocks</button>
+              <button type="button" data-open="json" data-focus="img" title="Stephen Bay · Landscape photography"
+                data-url="https://stephenbayphotography.com/blog/my-creative-process-for-landscape-photography/">Images</button>
+              <button type="button" data-open="json" data-focus="equations" title="Wikipedia · Quadratic formula"
+                data-url="https://en.wikipedia.org/wiki/Quadratic_formula">Equations</button>
+              <button type="button" data-open="json" data-focus="embeds" title="WordPress · State of the Word 2022"
+                data-url="https://wordpress.org/news/2022/11/state-of-the-word-2022/">Embeds</button>
+              <button type="button" data-open="markdown" title="Paul Graham · Nested layout tables"
+                data-url="https://paulgraham.com/schlep.html">Legacy HTML</button>
+              <button type="button" data-open="json" data-focus="footnotes" title="Gwern · Design of This Website"
+                data-url="https://gwern.net/design">Footnotes</button>
+            </div>
           </div>
         </div>
         <div class="wx-bar">
@@ -293,6 +303,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=7c10391264"></script>
+  <script type="module" src="./app.js?v=59551a0aff"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import { extract } from "./webxtract.browser.mjs?v=4136ecc4";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
-import sampleHtml from "./samples/articles.mjs?v=2c05e406";
+import sampleHtml from "./samples/articles.mjs?v=b8a613e085";
 
 const $ = (id) => document.getElementById(id);
 
@@ -161,9 +161,11 @@ const check = demo.querySelector(".wx-status svg");
 const views = [...demo.querySelectorAll("button[data-view]")];
 const result = demo.querySelector(".wx-result");
 const reader = result.querySelector("article");
+const articleHeader = reader.querySelector("header");
 const source = $("demo-source");
 const copy = $("copy-output");
 let output, pending, editTimer, copyTimer;
+let displayedSource = "";
 
 function articleUrl(value) {
   if (!/^https?:\/\/\S+$/i.test(value)) return null;
@@ -282,14 +284,29 @@ function clearField() {
 function showField(row, target) {
   if (!target.isConnected) return;
   clearField();
-  const key = row.closest(".json-field").dataset.key;
-  const shortcut = jumps.querySelector('[data-key="' + key + '"]');
+  const key = row.closest(".json-field")?.dataset.key;
+  const shortcut = key && jumps.querySelector('[data-key="' + key + '"]');
   selectedField = { row, target, shortcut };
   row.classList.add("is-linked");
   target.classList.add("field-highlight");
   shortcut?.setAttribute("aria-current", "true");
-  // Move only the reader, keeping the page and JSON key under the pointer still.
-  const offset = target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+  // A source hover must never pull the text out from under the pointer.
+  const rect = target.getBoundingClientRect();
+  const offset = rect.top - reader.getBoundingClientRect().top;
+  if (!key) {
+    // Wide tables and code blocks scroll horizontally inside the article.
+    const container = target.parentElement?.closest("table, pre");
+    if (container && container.scrollWidth > container.clientWidth) {
+      const bounds = container.getBoundingClientRect();
+      if (rect.left < bounds.left || rect.width >= bounds.width) container.scrollLeft += rect.left - bounds.left;
+      else if (rect.right > bounds.right) container.scrollLeft += rect.right - bounds.right;
+    }
+    if (offset < 4 || (offset + rect.height > reader.clientHeight - 4 && offset > 24)) {
+      reader.scrollTop += offset - 20;
+      mirrored.set(reader, reader.scrollTop);
+    }
+    return;
+  }
   reader.scrollTop = target.closest("header") ? 0 : reader.scrollTop + offset - 24;
 }
 
@@ -578,6 +595,198 @@ function renderJson(article, highlight) {
   }
 }
 
+// The library returns body fragments. Compose a complete article for the demo and Copy.
+function articleHtml(article) {
+  // Serialize text nodes for escaping, without leaking the demo's CSS classes.
+  const header = document.createElement("header");
+  for (const field of articleHeader.children) {
+    if (!field.hidden && field.textContent) header.append(field.cloneNode(true));
+  }
+  for (const el of header.querySelectorAll("[class]")) el.removeAttribute("class");
+  return (header.children.length ? header.outerHTML + "\n" : "") + (article.html || "");
+}
+
+const htmlBlocks = new Set("header article section div p h1 h2 h3 h4 h5 h6 blockquote ul ol li dl dt dd figure figcaption table caption thead tbody tfoot tr th td pre details summary svg".split(" "));
+const sourceAnchors = new Map();
+const sourceTargets = new WeakMap();
+
+function linkSource(span, target) {
+  if (!target) return;
+  span.classList.add("source-linked");
+  sourceTargets.set(span, target);
+  if (!sourceAnchors.has(target)) sourceAnchors.set(target, span);
+}
+
+function highlightSource(event) {
+  if (result.dataset.view === "json") return;
+  const span = event.target.closest(".source-linked");
+  const target = sourceTargets.get(span);
+  if (target && span !== selectedField?.row) showField(span, target);
+  else if (!target) clearField();
+}
+source.addEventListener("pointermove", highlightSource);
+source.addEventListener("click", highlightSource);
+source.addEventListener("pointerleave", () => {
+  if (result.dataset.view !== "json") clearField();
+});
+
+const markdownTags = {
+  paragraph: "p", blockquote: "blockquote", list_item: "li", code: "pre", codespan: "code",
+  link: "a", image: "img", strong: "strong", em: "em", del: "del", table: "table", hr: "hr",
+};
+
+// Use the same tokens as the preview. Leave punctuation and plain text inside
+// the enclosing span so the most specific element under the pointer wins.
+function renderMarkdownTokens(parent, raw, tokens, preview) {
+  // Inline HTML wrappers around Wikipedia citations are separate Markdown tokens.
+  const nodes = Array.from(preview.children).flatMap(el =>
+    el.matches("sup, sub") ? [...el.children] : el);
+  const next = matchItems(nodes, el => el.localName);
+  let offset = 0;
+  for (const token of tokens) {
+    const tag = token.type === "heading" ? "h" + token.depth
+      : token.type === "list" ? (token.ordered ? "ol" : "ul") : markdownTags[token.type];
+    const target = token.target || (tag && next(tag));
+    let text = token.raw;
+    if (!text) continue;
+    let start = raw.indexOf(text, offset);
+    // Marked normalizes indentation and quote prefixes. Locate the original
+    // lines without changing any of the displayed or copied Markdown.
+    if (start < 0 && text.trim()) {
+      const lines = text.trim().split("\n");
+      start = raw.indexOf(lines[0], offset);
+      if (start < 0) continue;
+      let end = start + lines[0].length;
+      for (const line of lines.slice(1)) {
+        const index = raw.indexOf(line.trim(), end);
+        if (index < 0) break;
+        end = index + line.trim().length;
+      }
+      text = raw.slice(start, end);
+    }
+    if (start < 0) continue;
+    if (start > offset) parent.append(raw.slice(offset, start));
+    offset = start + text.length;
+    if (!target && !token.tokens) {
+      parent.append(text);
+      continue;
+    }
+    const span = document.createElement("span");
+    linkSource(span, target);
+    let children = token.items || token.tokens;
+    if (target && token.type === "table") {
+      const cells = target.querySelectorAll("th, td");
+      children = [token.header, ...token.rows].flat().map((cell, index) => ({
+        raw: cell.text.replaceAll("|", "\\|"), tokens: cell.tokens, target: cells[index],
+      }));
+    }
+    if (children?.length) renderMarkdownTokens(span, text, children, target || preview);
+    else span.textContent = text;
+    parent.append(span);
+  }
+  if (offset < raw.length) parent.append(raw.slice(offset));
+}
+
+function renderMarkdownSource(article, tokens) {
+  const literal = text => text.replace(/\s+/g, " ").replace(/[\\`*_{}\[\]<>#|~&$]/g, "\\$&");
+  const appendField = (field, prefix = "") => {
+    const span = document.createElement("span");
+    span.textContent = prefix + literal(field.textContent);
+    linkSource(span, field);
+    source.append(span);
+  };
+  if (article.title) appendField(articleHeader.querySelector("h2"), "# ");
+  const fields = articleHeader.querySelectorAll(".wx-author, .wx-date");
+  fields.forEach((field, index) => {
+    if (source.hasChildNodes()) source.append(index ? " · " : "\n\n");
+    appendField(field);
+  });
+  if (article.markdown && source.hasChildNodes()) source.append("\n\n");
+  renderMarkdownTokens(source, article.markdown || "", tokens, body);
+}
+
+function renderHtmlSource(html) {
+  const fragment = document.createDocumentFragment();
+  const stack = [];
+  // Match repeated tags by occurrence. The header is outside the preview body wrapper.
+  const metadata = [...articleHeader.querySelectorAll("*")].filter(el => !el.hidden && el.textContent);
+  const nodes = [articleHeader, ...metadata, ...body.querySelectorAll("*")];
+  const nextElement = matchItems(nodes, el => el.localName);
+  let line, depth = 0, verbatim = false;
+
+  function append(text, kind) {
+    if (!line) {
+      line = document.createElement("span");
+      line.className = "html-line";
+      line.style.setProperty("--depth", Math.min(depth, 8));
+      fragment.append(line);
+    }
+    if (!kind) return line.append(text);
+    const token = document.createElement("span");
+    token.className = "html-" + kind;
+    token.textContent = text;
+    line.append(token);
+    return token;
+  }
+
+  // The extractor emits quoted attributes and escaped text, including in code blocks.
+  const tags = /<(\/?)([a-z][\w:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+  let end = 0;
+  for (const match of html.matchAll(tags)) {
+    const [raw, closing, name, attrs] = match;
+    const text = html.slice(end, match.index);
+    if (text && (verbatim || text.trim() || (line && !text.includes("\n")))) {
+      const lines = text.split("\n");
+      lines.forEach((part, index) => {
+        if (index) line = null;
+        if (part.trim()) linkSource(append(part, "text"), stack.at(-1)?.target);
+        else append(part);
+      });
+    }
+    end = match.index + raw.length;
+    const block = htmlBlocks.has(name);
+    const standalone = name === "img" || name === "hr" || (name === "a" && attrs.length > 36);
+    const empty = /^(br|hr|img|wbr)$/.test(name) || raw.endsWith("/>");
+    const opening = closing ? stack.pop() : null;
+    const target = closing ? opening?.target : nextElement(name);
+    if (closing) {
+      if (opening?.multiline) {
+        depth--;
+        line = null;
+      }
+      if (name === "pre") verbatim = false;
+    } else if (!verbatim && (block || standalone)) {
+      line = null;
+    }
+
+    const tag = append((closing ? "</" : "<") + name, "tag");
+    for (const part of attrs.match(/"[^"]*"|'[^']*'|[\w:-]+|[^\w:"'-]+/g) || []) {
+      const attr = document.createElement("span");
+      attr.className = /^["']/.test(part) ? "html-value" : /^\w/.test(part) ? "html-attr" : "html-punctuation";
+      attr.textContent = part;
+      tag.append(attr);
+    }
+    tag.append(">");
+    linkSource(tag, name === "br" ? target?.parentElement : target);
+
+    if (!closing && !empty) {
+      const next = html.slice(end, end + 72).indexOf("<");
+      const short = next >= 0 && html.startsWith("</" + name + ">", end + next);
+      const multiline = block && !verbatim && name !== "pre" && !short;
+      stack.push({ multiline, target });
+      if (multiline) {
+        depth++;
+        line = null;
+      }
+      if (name === "pre") verbatim = true;
+    } else if (!verbatim && (block || standalone || name === "br")) {
+      line = null;
+    }
+  }
+  if (html.slice(end).trim()) append(html.slice(end));
+  source.append(fragment);
+}
+
 let scrollMap;
 const mirrored = new Map();
 
@@ -588,22 +797,14 @@ function measureScrollMap() {
   const rightMax = reader.scrollHeight - reader.clientHeight;
   const points = [[0, 0]];
   if (!leftMax || !rightMax || !source.firstChild) return points;
-  const raw = source.firstChild;
-  const range = document.createRange();
   // Align the passage at the center of each viewport, including stacked panes.
   const center = pane => pane.getBoundingClientRect().top + pane.clientHeight / 2 - pane.scrollTop;
   const leftOrigin = center(sourcePane);
   const rightOrigin = center(reader);
-  let offset = 0;
-  for (const block of body.children) {
-    const prefix = block.textContent.trim().slice(0, 32);
-    if (prefix.length < 5) continue;
-    const index = raw.data.indexOf(prefix, offset);
-    if (index < 0) continue;
-    offset = index + prefix.length;
-    range.setStart(raw, index);
-    range.setEnd(raw, index + 1);
-    const left = range.getBoundingClientRect().top - leftOrigin;
+  for (const block of body.querySelectorAll([...htmlBlocks].join(","))) {
+    const anchor = sourceAnchors.get(block);
+    if (!anchor) continue;
+    const left = anchor.getBoundingClientRect().top - leftOrigin;
     const right = block.getBoundingClientRect().top - rightOrigin;
     const prev = points.at(-1);
     if (left > prev[0] + 32 && right > prev[1] + 32 && left < leftMax - 32 && right < rightMax - 32) {
@@ -647,8 +848,8 @@ reader.addEventListener("scroll", syncScroll);
 function revealExample(view, focus) {
   if (!focus) return;
   if (view === "json") {
-    if (focus === "footnotes") jumpToField(focus);
-    if (focus === "img") jumpToField("images");
+    const key = focus === "img" ? "images" : focus;
+    if (Object.hasOwn(itemNames, key)) jumpToField(key);
     return;
   }
   const target = body.querySelector(focus === "footnotes" ? "section:last-child" : focus);
@@ -657,18 +858,9 @@ function revealExample(view, focus) {
     reader.scrollTop += target.getBoundingClientRect().top - reader.getBoundingClientRect().top - 22;
     return;
   }
-  const text = source.firstChild;
-  if (!text) return;
-  const markers = {
-    table: /^\| /m, ol: /^1\. /m, blockquote: /^> /m, pre: /^```/m, img: /!\[/,
-  };
-  const index = view === "html" ? text.data.indexOf("<" + target.localName)
-    : markers[focus] ? text.data.search(markers[focus]) : -1;
-  if (index < 0) return;
-  const range = document.createRange();
-  range.setStart(text, index);
-  range.setEnd(text, index + 1);
-  for (const [pane, item] of [[sourcePane, range], [reader, target]]) {
+  const anchor = sourceAnchors.get(target);
+  if (!anchor) return;
+  for (const [pane, item] of [[sourcePane, anchor], [reader, target]]) {
     pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - 22;
     mirrored.set(pane, pane.scrollTop);
   }
@@ -689,32 +881,42 @@ function renderView(view) {
   result.querySelector(".wx-source").hidden = preview;
   result.querySelector(".wx-preview .wx-caption").hidden = preview;
   copy.textContent = "Copy";
+  sourceAnchors.clear();
   source.replaceChildren();
   const title = document.createElement("span");
   title.textContent = article.title || "Untitled";
-  reader.querySelector("h2").replaceChildren(title);
-  const byline = reader.querySelector(".wx-byline");
+  const heading = articleHeader.querySelector("h2");
+  heading.replaceChildren(json ? title : title.textContent);
+  heading.hidden = !article.title && !json && !preview;
+  const byline = articleHeader.querySelector(".wx-byline");
   byline.replaceChildren();
   for (const [name, value] of [
     ["author", article.authors?.join(", ")],
     ["date", formatDate(article.publishedAt)],
   ]) {
     if (!value && !json) continue;
-    const item = document.createElement("span");
+    const item = document.createElement(name === "date" && value ? "time" : "span");
+    if (item.localName === "time") item.dateTime = article.publishedAt;
     item.className = "wx-" + name;
     if (!value) item.classList.add("wx-missing");
     item.textContent = value || "No " + name + " found";
     if (byline.hasChildNodes()) byline.append("  ·  ");
     byline.append(item);
   }
-  const markup = view === "markdown" ? marked.parse(article.markdown || "") : article.html;
+  const tokens = view === "markdown" ? marked.lexer(article.markdown || "") : null;
+  const markup = tokens ? marked.parser(tokens) : article.html;
   body.replaceChildren(markup ? renderBody(markup, url) : article.bodyText || "No article text found.");
   reader.scrollTop = 0;
+  displayedSource = view === "html" ? articleHtml(article) : "";
 
   if (!preview) {
     $("source-label").textContent = json ? "JSON" : view === "html" ? "HTML source" : "Markdown source";
     if (json) renderJson(article, output.highlight);
-    else source.textContent = article[view] || "";
+    else if (view === "html") renderHtmlSource(displayedSource);
+    else {
+      renderMarkdownSource(article, tokens);
+      displayedSource = source.textContent;
+    }
     sourcePane.scrollTop = 0;
   }
   result.hidden = false;
@@ -728,7 +930,7 @@ copy.addEventListener("click", async () => {
   try {
     const text = result.dataset.view === "json"
       ? JSON.stringify(orderedFields(output.article), null, 2)
-      : source.textContent;
+      : displayedSource;
     await navigator.clipboard.writeText(text);
     copy.textContent = "Copied";
   } catch {
@@ -772,10 +974,12 @@ async function runDemo(example, initialLoad = false) {
   const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
   pending = new AbortController();
   const { signal } = pending;
-  statusText.textContent = snapshot ? "Loading example…" : "Fetching article…";
+  statusText.textContent = example || snapshot ? "Loading example…" : "Fetching article…";
   result.setAttribute("aria-busy", "true");
   result.hidden = false;
   try {
+    // Only user-entered URLs may fall back to the live fetch endpoint.
+    if (example && !snapshot) throw Error("This example is missing its bundled HTML.");
     const { url, html } = snapshot ? { url: raw, html: snapshot } : await loadPage(raw, signal);
     if (signal.aborted) return;
     statusText.textContent = "Extracting…";
