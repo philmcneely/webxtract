@@ -78,7 +78,11 @@ function ignored(n) {
   )
     return false;
   if (a.role === "status" && a["aria-hidden"] === "true") return true;
-  if (/^(tooltip|navigation|banner|contentinfo|dialog)$/.test(a.role))
+  if (
+    /^(tooltip|navigation|banner|contentinfo|dialog|toolbar|listbox)$/.test(
+      a.role,
+    )
+  )
     return true;
   if (
     /(?:^|\s)(?:mw-editsection|ad-unit|display-ad|blog-metadata|story-list|button-wrapper|footnotes-footer|footnotes-heading|dateline|jumpto|gutter|sidenote|gmail_quote|gmail_signature|a6S|ltx_note_outer|top-comment|timezone-widget|frontMatter|backlinks|css-newsletter|articleList\S*|comments-widget)(?:\s|$)/i.test(
@@ -115,15 +119,53 @@ function ignored(n) {
     return false;
   if (
     a.hidden != null ||
-    /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(a.style) ||
+    /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important)?\s*(?:;|$)/i.test(
+      a.style,
+    ) ||
     /(?:^|\s)(?:hidden|sr-only|visually-hidden|screen-reader-text|sidenote|line-numbers|skip-link)(?:\s|$)/.test(
       c,
     )
   )
     return true;
-  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|share-buttons?|social-share|site-header|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscription-widget|subscribe-form|byline)(?:\s|$)/i.test(
+  return /(?:^|\s)(?:related-posts?|related-stories|recommended-footer|sidebar|breadcrumbs?|post-meta|post[-_]tags|share[-_]?(?:buttons?|bar|wrapper)|social[-_](?:share|bar)|comments?[-_]link|site-header|nocontent|post-header|post-footer|comments-area|post-navigation|cookie-banner|newsletter-signup|subscription-widget|subscribe-form|byline)(?:\s|$)/i.test(
     c + " " + (a.id || ""),
   );
+}
+
+// Some layouts put the lead photo just before the headline, outside the
+// article body. Render only the adjacent image and caption, never their UI.
+function headlinePhoto(main, title, render) {
+  if (!main.parent || !title) return;
+  const siblings = kids(main.parent);
+  const index = siblings.findIndex(
+    (n) =>
+      n.tag === "h1" &&
+      n.nodeId < main.nodeId &&
+      !n.context.isHidden &&
+      norm(text(n)) === title,
+  );
+  const group = siblings[index - 1];
+  if (
+    !group ||
+    !/^(figure|div)$/.test(group.tag) ||
+    group.context.isHidden ||
+    ignored(group) ||
+    control(group)
+  )
+    return;
+  const parts = kids(group);
+  const img = parts.find((n) => n.tag === "img");
+  const cap = img && parts[parts.indexOf(img) + 1];
+  if (
+    !cap ||
+    img.context.isHidden ||
+    cap.context.isHidden ||
+    !(cap.tag === "figcaption" || /(?:^|[-_\s])caption(?:\s|$)/i.test(cls(cap))) ||
+    !norm(text(cap))
+  )
+    return;
+  const photo = render(img);
+  if (photo.md) return join([photo, render(cap)], "\n\n");
 }
 
 // A page can contain several notes with independent image grids. Never use
@@ -306,6 +348,7 @@ export function spanRange(main, all, root, blocks, notes, picked, article) {
         bounds.add(n);
     }
     for (const edge of [picked[0].element, last]) {
+      if (!edge.parent) continue;
       const siblings = kids(edge.parent),
         i = siblings.indexOf(edge);
       for (const delta of [-1, 1]) {
@@ -313,6 +356,19 @@ export function spanRange(main, all, root, blocks, notes, picked, article) {
           const adjacent = siblings[j];
           // A line break is layout, not the end of an illustration sequence.
           if (adjacent.tag === "br") continue;
+          // A figure may be wrapped with its caption in an ordinary div.
+          if (
+            adjacent.tag === "div" &&
+            edge.tag === "table" &&
+            adjacent.stop - adjacent.nodeId < 12 &&
+            find(adjacent, (q) => q.tag === "img") &&
+            find(adjacent, (q) => /(?:^|[-_])caption\b/.test(cls(q))) &&
+            !find(adjacent, (q) => q.tag === "a") &&
+            norm(text(adjacent)).length < 160
+          ) {
+            for (const q of adjacent.iterElements()) bounds.delete(q);
+            break;
+          }
           if (
             !/^(?:img|picture|figure|pre|math|mjx-container|iframe)$/.test(
               adjacent.tag,
@@ -325,6 +381,17 @@ export function spanRange(main, all, root, blocks, notes, picked, article) {
     }
   }
   return { main, bounds };
+}
+
+// Player and social URLs serve documents, not image bytes.
+function embedLink(src) {
+  const host = new URL(src).hostname;
+  const label = host.endsWith("youtube.com")
+    ? "YouTube"
+    : host.endsWith("vimeo.com")
+      ? "Vimeo"
+      : "Post";
+  return "[" + label + "](" + src + ")";
 }
 
 // Some game news pages ship BBCode in a JSON attribute instead of visible DOM.
@@ -356,7 +423,7 @@ function announcement(data, base, embeds) {
       parts.push(
         pair(
           "",
-          (before.endsWith("\n") ? "\n" : "\n\n") + "![](" + src + ")\n\n",
+          (before.endsWith("\n") ? "\n" : "\n\n") + embedLink(src) + "\n\n",
         ),
       );
     }
@@ -366,7 +433,17 @@ function announcement(data, base, embeds) {
   return join(parts);
 }
 
-export function renderDocument(root, url, model, blocks, meta, schema, select, project, formats) {
+export function renderDocument(
+  root,
+  url,
+  model,
+  blocks,
+  meta,
+  schema,
+  select,
+  project,
+  formats,
+) {
   // The article pipeline strips asides and scripts for speed. Here we also
   // need off-page notes, math sources and alternate image URLs.
   const all = root.order;
@@ -388,7 +465,8 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
   const chartByNode = new Map();
   for (const n of root.findAll("svg")) {
     if (
-      n.nodeId < main.nodeId || n.nodeId > main.stop ||
+      n.nodeId < main.nodeId ||
+      n.nodeId > main.stop ||
       n
         .ancestors()
         .some((v) =>
@@ -447,6 +525,18 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
   let lastImage = "",
     lastFigure;
   const seenFigures = new Set();
+  // Restore a distinct heading in a small header immediately preceding
+  // the selected body, including when its wrapper was clipped.
+  if (
+    firstHeading &&
+    keepHeading &&
+    firstHeading.parent.parent === main &&
+    /^(?:article-header|post-title)$/.test(cls(firstHeading.parent)) &&
+    kids(firstHeading.parent).length === 1
+  ) {
+    bounds.delete(firstHeading.parent);
+    bounds.delete(firstHeading);
+  }
   const portraits = authorPortraits(all, model.authors);
   const used = new Set();
   const listNumbers = new Map();
@@ -472,6 +562,89 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     for (const sibling of family.slice(at)) {
       if (sibling !== h && !/^(p|ul|ol)$/.test(sibling.tag)) break;
       for (const q of sibling.iterElements()) bounds.delete(q);
+    }
+  }
+  // Keep captions paired with their linked images. A caption that looks
+  // like a short navigation link can otherwise be lost between images.
+  if (bounds.size)
+    for (const n of all) {
+      if (n.nodeId < main.nodeId || n.nodeId > main.stop) continue;
+      if (
+        cls(n).includes("thumbcaption") &&
+        !bounds.has(n.parent) &&
+        find(n.parent, (q) => q.tag === "img" && !bounds.has(q))
+      ) {
+        for (const child of n.iterElements()) bounds.delete(child);
+      }
+      if (
+        n.tag === "hr" &&
+        n.parent.tag === "div" &&
+        n.parent.parent?.classes().includes("markup") &&
+        !bounds.has(n.parent.parent) &&
+        kids(n.parent).length === 1
+      ) {
+        bounds.delete(n.parent);
+        bounds.delete(n);
+      }
+    }
+  // Keep a curated list of external links after a wiki bibliography.
+  // The note definitions still render once, at the end of the document.
+  if (notes.definitions.size)
+    for (const n of all) {
+      if (
+        n.tag !== "h2" ||
+        !n.parent.classes().includes("mw-parser-output") ||
+        n.nodeId < main.nodeId ||
+        n.nodeId > main.stop
+      )
+        continue;
+      const label = find(n, (q) => q.classes().includes("mw-headline"));
+      if (!label || !/^(?:References|External links)$/i.test(norm(text(label))))
+        continue;
+      for (const q of n.iterElements()) bounds.delete(q);
+      if (label.attrs.id === "External_links") {
+        const siblings = kids(n.parent);
+        const list = siblings[siblings.indexOf(n) + 1];
+        if (list?.tag === "ul")
+          for (const q of list.iterElements()) bounds.delete(q);
+      }
+    }
+  // In a page builder the section heading and its prose can reside in
+  // separate sibling widgets. Only reopen the immediately preceding heading.
+  const firstBlock = blocks[model.bodyBlockIds[0]]?.element;
+  if (firstBlock && bounds.size) {
+    // A lead image may have its own layout wrapper before a visible
+    // standfirst. Restore only that image and its path, not the byline.
+    if (
+      firstHeading &&
+      fields.description &&
+      firstBlock.tag === "p" &&
+      norm(text(firstBlock)) === fields.description
+    ) {
+      const hero = all.find(
+        (n) =>
+          n.tag === "img" &&
+          n.nodeId > firstHeading.nodeId &&
+          n.nodeId < firstBlock.nodeId &&
+          n.attrs.alt &&
+          +n.attrs.width >= 400 &&
+          !n.context.isHidden &&
+          picture(n, base) &&
+          !n.ancestors().some((v) => /^(aside|nav|footer|a)$/.test(v.tag)),
+      );
+      if (hero) for (const n of [hero, ...hero.ancestors()]) bounds.delete(n);
+    }
+    const widget = firstBlock
+      .ancestors()
+      .find((n) => n.classes().includes("elementor-widget-text-editor"));
+    if (widget) {
+      const group = kids(widget.parent);
+      const before = group[group.indexOf(widget) - 1];
+      if (
+        before?.classes().includes("elementor-widget-heading") &&
+        find(before, (q) => /^h[2-6]$/.test(q.tag))
+      )
+        for (const q of before.iterElements()) bounds.delete(q);
     }
   }
   const renderChildren = (n) => {
@@ -581,7 +754,9 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       !(
         n === firstHeading &&
         keepHeading &&
-        (n.parent === main || find(n, (q) => q.tag === "br"))
+        (n.parent === main ||
+          n.parent === firstBlock?.parent ||
+          find(n, (q) => q.tag === "br"))
       ) &&
       !n.classes().includes("single_post__excerpt")
     )
@@ -648,7 +823,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       else if (!/(^|\.)(?:x\.com|twitter\.com|vimeo\.com)$/.test(host))
         return pair();
       embeds.push({ src });
-      return pair("", block("![](" + src + ")"));
+      return pair("", block(embedLink(src)));
     }
     if (
       t === "span" &&
@@ -730,6 +905,35 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     }
     if (n !== main && !isNote && ignored(n)) return pair();
     if (
+      t === "section" &&
+      n.stop - n.nodeId < 8 &&
+      /^comments\s*no comments yet\.?$/i.test(norm(text(n)))
+    )
+      return pair();
+    if (
+      t === "div" &&
+      typeof n.children[0] === "string" &&
+      /^(?:posted|written|published) by /i.test(n.children[0]) &&
+      model.authors.some((name) => norm(text(n)).includes(name)) &&
+      model.publishedAtRaw &&
+      norm(text(n)).includes(model.publishedAtRaw) &&
+      norm(text(n)).length < 140
+    )
+      return pair();
+    if (
+      t === "div" &&
+      n.children.some((q) => q.tag && q.classes().includes("story-list")) &&
+      /^related (?:articles|stories|posts)$/i.test(norm(text(kids(n)[0])))
+    )
+      return pair();
+    if (
+      /^(div|p)$/.test(t) &&
+      n.children.length === 1 &&
+      typeof n.children[0] === "string" &&
+      /^\d+\s*min(?:ute)?s?\s+read$/i.test(n.children[0].trim())
+    )
+      return pair();
+    if (
       n.classes().includes("notetitle") &&
       notes.definitions.size &&
       /^notes$/i.test(norm(text(n)))
@@ -765,7 +969,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       kids(n).length === 2 &&
       model.authors.length &&
       model.authors.every((name) => text(n).includes(name)) &&
-      /\b\d{4}\b/.test(text(n)) &&
+      kids(n).some((line) => /\b\d{4}\b/.test(text(line))) &&
       text(n).length < 240
     )
       return pair();
@@ -1046,6 +1250,12 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     if (t === "br" && n.parent.tag === "td" && !inTable)
       return pair("\n", "\n\n  \n");
     if (t === "br") return pair("\n", "  \n");
+    if (
+      t === "div" &&
+      n.classes().includes("signature-delimiter") &&
+      norm(text(n)) === "--"
+    )
+      return pair(block("--"), block("\\--"));
     if (t === "hr") return pair("\n", block("---"));
     if (t === "div" && n.classes().includes("code-block") && !a["data-lang"]) {
       const pre = find(n, (v) => v.tag === "pre");
@@ -1103,6 +1313,12 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
         (n.classes().includes("container") && find(n, (v) => v.tag === "sub")))
     )
       return pair(plain.trim(), md.trim());
+    if (
+      t === "a" &&
+      a.href?.startsWith("#") &&
+      find(n, (q) => /^h[1-6]$/.test(q.tag) && q.attrs.id === a.href.slice(1))
+    )
+      return p;
     if (t === "a") {
       if (n.ancestors().some((n) => /^h[1-6]$/.test(n.tag))) return p;
       if (md.includes("![")) {
@@ -1283,9 +1499,13 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
         md = title + "\n" + md.trim();
         plain = title + " " + plain;
       }
-      if (kind && find(n, (q) => q.classes().includes("callout-indicator"))) {
+      if (kind) {
         const title = norm(
-          text(find(n, (q) => q.classes().includes("callout-title"))),
+          text(
+            find(n, (q) =>
+              /(?:^|\s)(?:admonition|callout)-title(?:\s|$)/.test(cls(q)),
+            ),
+          ),
         );
         if (title && !md.trim().startsWith(title)) md = title + "\n" + md;
       }
@@ -1321,13 +1541,16 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     cls(main).split(" ").includes("letter-body") &&
     kids(main.parent).find((n) => n.classes().includes("email-meta"));
   const intro = all.find((n) => n.classes().includes("single_post__excerpt"));
-  const content =
-    thread ||
-    (letter
-      ? join([render(letter), render(main)])
-      : intro && main.classes().includes("single_post__content")
-        ? join([render(intro), render(main)])
-        : render(main));
+  if (letter) for (const n of letter.iterElements()) bounds.delete(n);
+  const prefix =
+    letter || (intro && main.classes().includes("single_post__content") && intro);
+  let content = thread;
+  if (!content) {
+    const lead =
+      !firstHeading && !bounds.size && headlinePhoto(main, model.title, render);
+    content = prefix ? join([render(prefix), render(main)]) : render(main);
+    if (lead) content = join([lead, content], "\n\n");
+  }
   if (longform && !thread) {
     const view = main
       .ancestors()
@@ -1341,6 +1564,7 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       );
     const hero = lead && find(lead, (q) => q.tag === "img");
     if (hero) {
+      bounds.delete(hero);
       const start = images.length;
       const img = render(hero);
       if (img.md) {
@@ -1494,7 +1718,15 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
       !used.has(number) &&
       !(
         def.attrs.id?.startsWith("cite_note") &&
-        main.classes().includes("mw-parser-output")
+        (main.classes().includes("mw-parser-output") ||
+          def
+            .ancestors()
+            .some(
+              (n) =>
+                n.classes().includes("mw-parser-output") &&
+                n.nodeId >= main.nodeId &&
+                n.stop <= main.stop,
+            ))
       )
     )
       continue;
@@ -1528,7 +1760,10 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     .replace(/^---\s*\n/, "")
     .replace(
       /\n\s*---\s*\n\s*---\s*\n/g,
-      main.classes().includes("markup") ? "\n\n---\n\n" : "\n\n",
+      main.classes().includes("markup") ||
+        find(main, (q) => q.classes().includes("markup"))
+        ? "\n\n---\n\n"
+        : "\n\n",
     )
     .replace(/(?:\n\s*(?:---|#{1,6} [^\n]+))+\s*$/, "")
     .replace(/(\!\[[^\n]*?\]\([^\s]+?\))\n{3,} +\n+(?=!\[)/g, "$1 ");
@@ -1542,7 +1777,16 @@ export function renderDocument(root, url, model, blocks, meta, schema, select, p
     }
   }
   const image = fields.image || images[0]?.src || null;
-  const bodyText = project(model, plain, main, thread, cleanedStructure, equations, codeBlocks, footnotes);
+  const bodyText = project(
+    model,
+    plain,
+    main,
+    thread,
+    cleanedStructure,
+    equations,
+    codeBlocks,
+    footnotes,
+  );
   const result = {
     ...fields,
     ...countWords(bodyText),
