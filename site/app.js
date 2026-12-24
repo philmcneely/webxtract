@@ -1,4 +1,4 @@
-import { extract } from "./webxtract.browser.mjs?v=4136ecc4";
+import { extract } from "./webxtract.browser.mjs?v=520eaca775";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
 import sampleHtml from "./samples/articles.mjs?v=b8a613e085";
@@ -24,7 +24,7 @@ const speed = ["p50", "p90", "p95"].map(key => ({
   ticks: ["1 ms", "10 ms", "100 ms", "1 s"],
 }));
 const sizes = [
-  { name: "Webxtract", featured: true, kb: 94.205 },
+  { name: "Webxtract", featured: true, kb: 99.836 },
   { name: "Readability", kb: 11.473 },
   { name: "Defuddle full", kb: 224.324 },
 ];
@@ -164,6 +164,7 @@ const reader = result.querySelector("article");
 const articleHeader = reader.querySelector("header");
 const source = $("demo-source");
 const copy = $("copy-output");
+const frontmatter = $("frontmatter");
 let output, pending, editTimer, copyTimer;
 let displayedSource = "";
 
@@ -688,6 +689,14 @@ function renderMarkdownTokens(parent, raw, tokens, preview) {
 }
 
 function renderMarkdownSource(article, tokens) {
+  if (frontmatter.checked) {
+    const yaml = document.createElement("span");
+    yaml.className = "wx-yaml";
+    yaml.textContent = output.header;
+    source.append(yaml);
+    renderMarkdownTokens(source, article.markdown || "", tokens, body);
+    return;
+  }
   const literal = text => text.replace(/\s+/g, " ").replace(/[\\`*_{}\[\]<>#|~&$]/g, "\\$&");
   const appendField = (field, prefix = "") => {
     const span = document.createElement("span");
@@ -877,6 +886,7 @@ function renderView(view) {
   const preview = view === "preview";
   const json = view === "json";
   jumps.hidden = !json;
+  frontmatter.closest("label").hidden = view !== "markdown";
   folds.disconnect();
   result.querySelector(".wx-source").hidden = preview;
   result.querySelector(".wx-preview .wx-caption").hidden = preview;
@@ -920,12 +930,14 @@ function renderView(view) {
     sourcePane.scrollTop = 0;
   }
   result.hidden = false;
-  revealExample(view, output.focus);
+  // Keep the YAML visible even for examples that normally jump to a block.
+  if (view !== "markdown" || !frontmatter.checked) revealExample(view, output.focus);
 }
 
 for (const button of views) {
   button.addEventListener("click", () => renderView(button.dataset.view));
 }
+frontmatter.addEventListener("change", () => renderView("markdown"));
 copy.addEventListener("click", async () => {
   try {
     const text = result.dataset.view === "json"
@@ -984,18 +996,23 @@ async function runDemo(example, initialLoad = false) {
     const { url, html } = snapshot ? { url: raw, html: snapshot } : await loadPage(raw, signal);
     if (signal.aborted) return;
     statusText.textContent = "Extracting…";
-    const formats = ["text", "markdown", "html"];
-    if (initialLoad) await extract(html, { url, formats });
+    // Cache both parts once. Only the Markdown source and Copy use the YAML.
+    const options = { url, formats: ["text", "markdown", "html"], frontmatter: true };
+    if (initialLoad) await extract(html, options);
     if (signal.aborted) return;
     const start = performance.now();
-    const article = await extract(html, { url, formats });
+    const article = await extract(html, options);
     const ms = performance.now() - start;
     if (signal.aborted) return;
+    const boundary = "\n---\n\n";
+    const split = article.markdown.indexOf(boundary);
+    const header = split < 0 ? "" : article.markdown.slice(0, split + boundary.length);
+    article.markdown = article.markdown.slice(header.length);
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
     output = {
-      article, url,
+      article, url, header,
       focus: initialLoad ? null : example?.dataset.focus,
       highlight: example?.dataset.highlight,
     };

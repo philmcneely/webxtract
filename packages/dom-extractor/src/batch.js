@@ -10,7 +10,7 @@ if (workerData?.webxtractPool && parentPort) {
     }
   });
 }
-export async function extractMany(pages, { workers = 4, formats, mode } = {}) {
+export async function extractMany(pages, { workers = 4, formats, frontmatter, mode } = {}) {
   if (
     !Array.isArray(pages) ||
     !Number.isInteger(workers) ||
@@ -28,7 +28,7 @@ export async function extractMany(pages, { workers = 4, formats, mode } = {}) {
         () =>
           new Promise((done, fail) => {
             const w = new Worker(new URL(import.meta.url), {
-              workerData: { webxtractPool: true, options: { formats, mode } },
+              workerData: { webxtractPool: true, options: { formats, frontmatter, mode } },
               execArgv: [],
             });
             pool.push(w);

@@ -4,6 +4,8 @@ export type Formats = readonly OutputFormat[];
 export interface ExtractOptions<F extends Formats = Formats> {
   /** Defaults to ["text"]. HTML and Markdown enable rich extraction. */
   formats?: F;
+  /** Prepend YAML metadata to requested Markdown only. Defaults to false. */
+  frontmatter?: boolean;
   url?: string | null;
 }
 

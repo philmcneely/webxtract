@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Webxtract | A 99KB machine learning library for extracting articles from HTML</title>
-  <meta name="description" content="Extract article text and Markdown from HTML in 94 KB gzipped. Extracts title, authors, publication date, and article body from HTML in a median of 4.02 ms for text and 7.38 ms for Markdown using a streaming tokenizer and quantized tree models." />
+  <title>Webxtract | A 99.8 KB machine learning library for extracting articles from HTML</title>
+  <meta name="description" content="Extract article text and Markdown from HTML in 99.8 KB gzipped. Extracts title, authors, publication date, and article body from HTML in a median of 4.02 ms for text and 7.38 ms for Markdown using a streaming tokenizer and quantized tree models." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5f836a2869" />
+  <link rel="stylesheet" href="./style.css?v=1a6e1df9cf" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -48,7 +48,7 @@
 
     <!-- Hero -->
     <section class="hero">
-      <h1>A 99KB machine learning library for extracting articles from HTML</h1>
+      <h1>A 99.8 KB machine learning library for extracting articles from HTML</h1>
       <p>A small model that extracts structured fields from raw HTML in 4&nbsp;ms on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>. Free and open source.</p>
       <button id="copy-install" type="button" aria-label="Copy npm install webxtract">
         <span class="muted">$</span><span id="install-command">npm install webxtract</span>
@@ -139,6 +139,10 @@
                 <button type="button" data-key="embeds" hidden>Embeds</button>
                 <button type="button" data-key="footnotes" hidden>Footnotes</button>
               </div>
+              <label class="wx-frontmatter" hidden>
+                <input id="frontmatter" type="checkbox" role="switch" checked />
+                Frontmatter
+              </label>
               <button type="button" id="copy-output">Copy</button>
             </div>
             <pre tabindex="0" aria-labelledby="source-label"><code id="demo-source"></code></pre>
@@ -176,8 +180,10 @@
 console.log(article.title, article.authors, article.publishedAt)
 console.log(article.isArticle, article.bodyText, article.bodyConfidence)
 
-<span class="sc">// v0.0.5+ · Markdown only, with metadata and media</span>
-<span class="sk">const</span> post = <span class="sk">await</span> <span class="sf">extract</span>(html, { url, formats: [<span class="ss">'markdown'</span>] })
+<span class="sc">// Markdown with YAML frontmatter (unreleased)</span>
+<span class="sk">const</span> post = <span class="sk">await</span> <span class="sf">extract</span>(html, {
+  url, formats: [<span class="ss">'markdown'</span>], frontmatter: <span class="sk">true</span>
+})
 console.log(post.markdown, post.images, post.wordCount)
 
 <span class="sc">// All three formats</span>
@@ -237,7 +243,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          Minified JavaScript with gzip level 9, excluding the browser DOM. All formats share one 94,205-byte browser bundle. The Node bundle is 92,558 bytes. Python and native libraries are excluded.
+          Minified JavaScript with gzip level 9, excluding the browser DOM. All formats share one 99,836-byte browser bundle. The Node bundle is 98,289 bytes. Python and native libraries are excluded.
         </figcaption>
       </figure>
     </section>
@@ -303,6 +309,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=71c64e357a"></script>
+  <script type="module" src="./app.js?v=7fcbf83d02"></script>
 </body>
 </html>

@@ -330,7 +330,7 @@ button, input {
   width: 21px;
 }
 
-#demo input {
+#demo #fetch-url-input {
   min-width: 0;
   width: 100%;
   flex: 1;
@@ -343,7 +343,7 @@ button, input {
   padding: 0;
 }
 
-#demo input::placeholder {
+#demo #fetch-url-input::placeholder {
   color: var(--quiet);
 }
 
@@ -498,6 +498,45 @@ button, input {
   height: 39px;
   padding-inline: 22px;
   border-bottom-style: dashed;
+}
+
+#demo .wx-frontmatter {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 6px;
+  padding-right: 12px;
+  border-right: 1px solid var(--rule);
+  color: var(--accent);
+  cursor: pointer;
+  min-height: 26px;
+}
+#demo .wx-frontmatter input {
+  appearance: none;
+  margin: 0;
+  width: 26px;
+  height: 15px;
+  background: var(--line-bright);
+  border-radius: 12px;
+  cursor: pointer;
+}
+#demo .wx-frontmatter input::before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  width: 11px;
+  height: 11px;
+  margin: 2px;
+  background: var(--sheet);
+}
+#demo .wx-frontmatter input:checked { background: var(--accent); }
+#demo .wx-frontmatter input:checked::before { transform: translateX(11px); }
+#demo .wx-frontmatter input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#demo .wx-yaml { color: var(--accent); }
+#demo [data-view=markdown] .wx-source .wx-caption { flex-wrap: wrap; height: auto; min-height: 39px; }
+@media (forced-colors: active) {
+  #demo .wx-frontmatter input { appearance: auto; }
+  #demo .wx-frontmatter input::before { display: none; }
 }
 
 #demo #copy-output {
@@ -772,6 +811,8 @@ button, input {
   #demo #json-jumps { order: 3; flex-basis: 100%; border: none; padding-left: 0; justify-content: space-between; }
 }
 @container (max-width: 380px) {
+  #demo [data-view=markdown] .wx-source .wx-caption { gap: 6px; font-size: 11px; padding-inline: 8px; }
+  #demo .wx-frontmatter { padding-right: 6px; }
   #demo [data-view=json] .wx-caption { gap: 4px; font-size: 11px; padding-inline: 8px; }
   #demo #json-jumps button { padding-inline: 3px; }
   #demo .wx-views { flex-wrap: wrap; }

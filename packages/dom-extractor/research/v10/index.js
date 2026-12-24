@@ -3,6 +3,7 @@ import { features } from "./features.js";
 import { articleEdges } from "./edges.js";
 import { cls, text, norm, find, urlOf } from "../../src/document-utils.js";
 import { refineMetadata } from "./metadata.js";
+import { withFrontmatter } from "../../src/frontmatter.js";
 import { outputFormats } from "../../src/formats.js";
 import { renderDocument, spanRange } from "../../src/document.js";
 
@@ -417,6 +418,8 @@ export async function extract(html, options = {}) {
       ),
     );
     Object.assign(result, overrides);
+    if (formats.markdown && options.frontmatter)
+      result.markdown = withFrontmatter(result, url, result.markdown);
     if (!formats.text) delete result.bodyText;
     result.parseTime = Math.round(performance.now() - start);
   }

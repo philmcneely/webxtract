@@ -102,6 +102,37 @@ Text alone uses the fast article path. Check `isArticle` before indexing. Reques
 
 TypeScript infers the returned fields from literal formats. For shared options, use `const options = { formats: ['markdown'] } as const`. Check field presence for a dynamic list. The optional `webxtract/schema.json` describes individual results.
 
+### YAML frontmatter (unreleased)
+
+The npm library omits YAML frontmatter by default. Set `frontmatter: true` to include it. The playground’s Markdown tab starts with Frontmatter on. Switch it off to copy Markdown without the YAML header.
+
+```js
+const note = await extract(html, {
+  url: 'https://example.org/blog/batched-writes',
+  formats: ['markdown'],
+  frontmatter: true,
+})
+console.log(note.markdown)
+```
+
+For the quick start above, the file begins with this header.
+
+```yaml
+---
+title: "Why we batched our writes"
+author: "Tae Kim"
+site: "Tae Kim"
+published: "2026-05-04"
+source: "https://example.org/blog/batched-writes"
+domain: "example.org"
+word_count: 47
+---
+```
+
+A blank line separates the header from the original Markdown body. The header includes available values for `title`, `author` (names joined with commas), `site`, `published` (the calendar day from `publishedAt`), `source`, `domain`, `language` and numeric `word_count`. Strings are quoted. Use a shareable HTTP(S) `url` for `source`. Query strings are included. URLs with embedded credentials are omitted.
+
+Both batch APIs accept the option. It only affects `markdown`. If you omit Markdown from `formats`, the flag has no effect. The metadata fields, plain text, cleaned HTML and word count stay the same.
+
 ### Upgrading from v0.0.4
 
 `extract(html)` is unchanged. The `mode` option was removed. Replace `mode: 'text'` with `formats: ['text']` or omit it. Replace `mode: 'rich'` with `formats: ['text', 'markdown', 'html']` to keep all previous fields. Both batch APIs accept the same format lists.
@@ -135,7 +166,7 @@ for (const row of rows) {
 
 On a replay of 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 4.02 ms for Text and 7.38 ms for Markdown. Each measurement includes parsing and excludes downloading the page. Timing varies with input and hardware.
 
-All formats share one bundle per runtime. At gzip level 9, the Node bundle is 92.6 KB and the browser bundle is 94.2 KB.
+All formats share one bundle per runtime. At gzip level 9, the Node bundle is 98.3 KB and the browser bundle is 99.8 KB.
 
 [Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Rich extraction details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
 

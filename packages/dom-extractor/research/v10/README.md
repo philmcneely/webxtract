@@ -33,6 +33,7 @@ npm test
 import { extract } from "./research/v10/build/node.mjs";
 const article = await extract(html, { url });
 const doc = await extract(html, { url, formats: ["text", "markdown", "html"] });
+const note = await extract(html, { url, formats: ["markdown"], frontmatter: true });
 ```
 
 The browser entry is `browser.mjs` and requires top-level await and DecompressionStream. The optional Node worker adapter imports the same Node entry. The release number and elapsed time are the only fields excluded from differential checks.
