@@ -9,6 +9,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css?v=34cbc201ce" />
+  <style>
+    .body-comparison:has([name="bench-metric"]:checked:not([value="f1"])) #jev { display: none; }
+    #jev th { color: var(--ink-strong); font-weight: 500; }
+    #jev div { display: flex; justify-content: space-between; gap: 0.4rem; }
+    #jev span:last-child { font-weight: 600; }
+    @media (max-width: 680px) {
+      #jev, #jev tr, #jev th, #jev td { display: block; }
+      #jev th { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
+      #jev td { text-align: left; }
+      #jev td::before { display: none; }
+    }
+  </style>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -220,74 +232,27 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <table class="scores" aria-describedby="metric-description">
           <thead></thead>
           <tbody></tbody>
+          <tfoot id="jev">
+            <tr>
+              <th scope="row">Jev 1.13.0<small>WebMainBench · Plain text F1</small></th>
+              <td colspan="5">
+                <div>
+                  <span><small>English · 453</small>76.24%</span>
+                  <span><small>Chinese · 191</small>75.51%</span>
+                  <span><small>Overall · 644 pages</small>76.02%</span>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
         </table>
         <details class="bench-method">
           <summary>Method and limitations</summary>
+          <p>Jev 1.13.0 scores use plain text in both views. The API run covered 453 English and 191 of 674 Chinese WebMainBench pages before hitting a token limit. The overall F1 weights each completed page equally.</p>
           <p>Simple compares plain text. Markdown compares the text rendered from Markdown, with frontmatter off. These scores measure the article body only. They do not measure formatting fidelity or metadata accuracy.</p>
           <p>F1 measures the overlap between extracted and reference text, balancing missing content against extra content. We count normalized words in English and overlapping pairs of characters in Chinese. Each page has equal weight within its dataset. Empty outputs score zero.</p>
           <p>Alongside WCXB and engineering blogs, we used English and Chinese subsets of <a href="https://huggingface.co/datasets/opendatalab/WebMainBench">WebMainBench</a>, the <a href="https://github.com/wwwxmu/Dataset-for-web-main-content-extraction">Chinese financial news corpus</a>, and 133 Newspaper test pages. All datasets have informed development.</p>
           <p>Each extractor ran on the same shuffled pages and 32 warmup pages. We grouped individual page timings by source after the runs. Timing includes HTML parsing and output conversion, excluding downloads, disk reads and scoring. We timed each page once per format on Apple M1 with Node 22.24.0 or Python. We ran Webxtract and Firecrawl HTML separately from the other extractors on the same inputs. System load varied, so small timing differences are inconclusive.</p>
           <p>We ran these benchmarks on Dec 24, 2026 with <a href="https://github.com/taehnkim/webxtract/commit/81da1e3b485ba9f3cd19d94e2947ed4a95949ab9">Webxtract 81da1e3</a>, Readability 0.6.0 with Turndown 7.2.5 for Markdown, Defuddle 0.19.13 and Trafilatura 2.2.0 with comments off. Readability and Defuddle used LinkeDOM 0.18.15. Defuddle’s Simple timing includes converting its HTML to text. We ran <a href="https://www.npmjs.com/package/@firecrawl/html-extractor/v/0.1.2">Firecrawl HTML (Rust) 0.1.2</a> locally in Node with metadata enabled. It always generates Markdown. Simple also requests plain text.</p>
-        </details>
-      </section>
-
-      <section class="gpu-chart comparison" id="jev" aria-labelledby="jev-title">
-        <div class="compare-head">
-          <h2 id="jev-title">Jev comparison · WebMainBench</h2>
-        </div>
-        <p class="metric-description" id="jev-description">Mean body F1 for plain text on the same 644 pages. Each page counts equally toward the overall score.</p>
-        <table class="scores" aria-labelledby="jev-title" aria-describedby="jev-description">
-          <thead>
-            <tr>
-              <th scope="col">Extractor</th>
-              <th scope="col">English<small>453 pages</small></th>
-              <th scope="col">Chinese<small>191 pages</small></th>
-              <th scope="col">Overall<small>644 pages</small></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Webxtract</th>
-              <td data-engine="English" style="grid-column: auto; --score: 86.97%"><span class="score-value">86.97%</span></td>
-              <td data-engine="Chinese" style="grid-column: auto; --score: 84.21%"><span class="score-value">84.21%</span></td>
-              <td data-engine="Overall" class="best-score" style="grid-column: auto; --score: 86.15%"><span class="score-value">86.15%</span></td>
-            </tr>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Readability</th>
-              <td data-engine="English" style="grid-column: auto; --score: 86.62%"><span class="score-value">86.62%</span></td>
-              <td data-engine="Chinese" class="best-score" style="grid-column: auto; --score: 84.46%"><span class="score-value">84.46%</span></td>
-              <td data-engine="Overall" style="grid-column: auto; --score: 85.98%"><span class="score-value">85.98%</span></td>
-            </tr>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Trafilatura</th>
-              <td data-engine="English" class="best-score" style="grid-column: auto; --score: 87.09%"><span class="score-value">87.09%</span></td>
-              <td data-engine="Chinese" style="grid-column: auto; --score: 80.71%"><span class="score-value">80.71%</span></td>
-              <td data-engine="Overall" style="grid-column: auto; --score: 85.20%"><span class="score-value">85.20%</span></td>
-            </tr>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Defuddle</th>
-              <td data-engine="English" style="grid-column: auto; --score: 84.13%"><span class="score-value">84.13%</span></td>
-              <td data-engine="Chinese" style="grid-column: auto; --score: 76.03%"><span class="score-value">76.03%</span></td>
-              <td data-engine="Overall" style="grid-column: auto; --score: 81.73%"><span class="score-value">81.73%</span></td>
-            </tr>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Firecrawl HTML (Rust)</th>
-              <td data-engine="English" style="grid-column: auto; --score: 81.56%"><span class="score-value">81.56%</span></td>
-              <td data-engine="Chinese" style="grid-column: auto; --score: 77.20%"><span class="score-value">77.20%</span></td>
-              <td data-engine="Overall" style="grid-column: auto; --score: 80.27%"><span class="score-value">80.27%</span></td>
-            </tr>
-            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-              <th scope="row">Jev 1.13.0</th>
-              <td data-engine="English" style="grid-column: auto; --score: 76.24%"><span class="score-value">76.24%</span></td>
-              <td data-engine="Chinese" style="grid-column: auto; --score: 75.51%"><span class="score-value">75.51%</span></td>
-              <td data-engine="Overall" style="grid-column: auto; --score: 76.02%"><span class="score-value">76.02%</span></td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="compare-note">The Jev run completed all 453 English pages and 191 of 674 Chinese pages before reaching the API token limit on one page. The Chinese results cover only that subset.</p>
-        <details class="bench-method">
-          <summary>Method and limitations</summary>
-          <p>Jev 1.13.0 selected nodes from cleaned HTML through the TypeSafe API. We scored text from those nodes against the same references as the five local extractors above, matching pages by ID. We used word overlap for English and overlapping character pairs for Chinese. These pages have body labels only.</p>
         </details>
       </section>
 
