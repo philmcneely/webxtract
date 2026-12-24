@@ -1,8 +1,8 @@
+import * as forests from "./forest.js";
+import { features } from "./features.js";
 import { cls, text, norm, find, urlOf } from "../../src/document-utils.js";
 import { refineMetadata } from "./metadata.js";
 import { outputFormats } from "../../src/formats.js";
-import { features } from "./features.js";
-import * as forests from "./forest.js";
 import { renderDocument, spanRange } from "../../src/document.js";
 import { bodyTextOf } from "../../src/selection.js";
 
@@ -252,6 +252,40 @@ function selection(f, selected, notes, isArticle) {
   const picked = (members.length ? members : selected).map((i) => f.blocks[i]);
   return spanRange(main, f.root.order, f.root, f.blocks, notes, picked, clip);
 }
+// Use local block predictions when the page model is unsure.
+// Do not pool unrelated cards, menus, bylines or hidden content.
+function prose(b) {
+  const c = b.context;
+  return b.tag === "p" && !b.bio && !c.isHidden && !c.inAside &&
+    !c.chromeClassFlags.size && !c.extractionClassFlags.has("byline") &&
+    !c.inNav && !c.inHeader && !c.inFooter && !c.inForm && !c.inButton &&
+    b.linkWordCount * 4 < b.wordCount;
+}
+
+function pageScore(f, scores) {
+  const page = forests.page(f.doc);
+  if (page >= 0.5 || page < 0.25) return page;
+  let parent, count = 0, sum = 0, words = 0;
+  for (let i = 0; i < scores.length; i++) {
+    const b = f.blocks[i];
+    if (scores[i] < 0.5 || !prose(b)) {
+      parent = null;
+      continue;
+    }
+    if (parent !== b.element.parent) {
+      parent = b.element.parent;
+      count = sum = words = 0;
+    }
+    sum += scores[i];
+    count++;
+    words += b.wordCount - b.linkWordCount;
+    // Give a strong local prediction equal weight with a weak page vote.
+    if (count >= 3 && words >= 80 && sum / count >= 0.75)
+      return (page + sum / count) / 2;
+  }
+  return page;
+}
+
 function restoreProse(f, selected, scores) {
   // Only expand an article span with corroborating evidence. A description
   // alone is not enough: it must appear as visible prose before the body.
@@ -274,37 +308,27 @@ function restoreProse(f, selected, scores) {
       )
   )
     selected.unshift(first - 1);
-  // Recover a single borderline paragraph between two high-confidence
-  // paragraphs in the same section. Exclude cards and standalone links.
+  // Bridge short gaps only between strong anchors in the same section.
+  // Every intervening paragraph must independently clear the safety checks.
   for (let j = selected.length - 1; j > 0; j--) {
-    const k = selected[j] - 1;
-    if (
-      selected[j - 1] !== k - 1 ||
-      scores[k] < 0.35 ||
-      Math.min(scores[k - 1], scores[k + 1]) < 0.85
-    )
+    const lo = selected[j - 1], hi = selected[j];
+    if (hi - lo < 2 || hi - lo > 3 || Math.min(scores[lo], scores[hi]) < 0.85)
       continue;
-    const left = f.blocks[k - 1],
-      mid = f.blocks[k],
-      right = f.blocks[k + 1];
-    const path = mid.element.ancestors();
-    if (
-      mid.tag === "p" &&
-      left.tag === "p" &&
-      right.tag === "p" &&
-      mid.text.length >= 80 &&
-      !mid.element.context.isHidden &&
-      left.element.parent === right.element.parent &&
-      path.includes(left.element.parent) &&
-      !path.some(
-        (n) =>
-          /^(aside|nav|footer|a)$/.test(n.tag) ||
-          /related|recommend|promot|newsletter|advert/i.test(cls(n)),
-      ) &&
-      mid.element.findAll("a").reduce((l, a) => l + text(a).length, 0) <
-        mid.text.length / 2
-    )
-      selected.splice(j, 0, k);
+    const left = f.blocks[lo], right = f.blocks[hi];
+    const parent = left.element.parent;
+    if (left.tag !== "p" || right.tag !== "p" || parent !== right.element.parent)
+      continue;
+    const gap = [];
+    for (let k = lo + 1; k < hi; k++) {
+      const mid = f.blocks[k];
+      if (scores[k] < 0.35 || mid.text.length < 80 || !prose(mid)) break;
+      const path = mid.element.ancestors();
+      if (!path.includes(parent) || [mid.element, ...path].some(n =>
+        n.tag === "a" || /related|recommend|promot|newsletter|advert/i.test(cls(n))))
+        break;
+      gap.push(k);
+    }
+    if (gap.length === hi - lo - 1) selected.splice(j, 0, ...gap);
   }
 }
 
@@ -326,7 +350,8 @@ export async function extract(html, options = {}) {
     throw TypeError("url must be a string or null");
   const start = performance.now(),
     f = features(html, formats.rich, url);
-  const p = forests.page(f.doc),
+  const scores = f.body.map(b => forests.body(b.x));
+  const p = pageScore(f, scores),
     isArticle = p >= 0.5;
   const enabled = isArticle || formats.rich;
   const title = enabled && best(f.title, forests.title),
@@ -336,14 +361,10 @@ export async function extract(html, options = {}) {
     : [];
   const credit = names.filter((c) => c.p >= 0.5);
   const presence = names.reduce((v, c) => Math.max(v, c.p), 0);
-  const scores = [],
-    selected = [];
+  const selected = [];
   if (enabled)
-    for (let i = 0; i < f.body.length; i++) {
-      const score = forests.body(f.body[i].x);
-      scores.push(score);
-      if (score >= 0.5) selected.push(i);
-    }
+    for (let i = 0; i < scores.length; i++)
+      if (scores[i] >= 0.5) selected.push(i);
   if (isArticle && selected.length) restoreProse(f, selected, scores);
   const result = {
     modelVersion,

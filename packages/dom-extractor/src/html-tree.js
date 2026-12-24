@@ -845,6 +845,9 @@ export function parseHtml(html) {
     {
       onopentag(name, attribs) {
         const tag = name;
+        // An omitted </head> must not hide following visible body elements.
+        if (stack[stack.length - 1].tag === "head" &&
+            (BLOCK_TAGS.has(tag) || /^(a|img|br|center)$/.test(tag))) stack.pop();
         if (P_CLOSING_TAGS.has(tag)) closeTagInScope(P_SET, P_SCOPE_BARRIERS);
         if (tag === "li") closeTagInScope(LI_SET, LI_SCOPE_BARRIERS);
         else if (tag === "dt" || tag === "dd") closeTagInScope(DT_DD_SET, DL_SCOPE_BARRIERS);
@@ -1060,6 +1063,30 @@ function formatInlineRun(items) {
   return { clean };
 }
 
+// Seek one sustained run of sibling paragraphs. Accumulate their length
+// so a short sentence can sit between longer ones. Separate cards, image
+// breaks and parallel columns must not pool their evidence.
+function proseColumn(table) {
+  let parent, column, count = 0, chars = 0;
+  for (const n of table.iterElements(NON_VISIBLE_TAGS)) {
+    if (/^(th|thead|caption)$/.test(n.tag) ||
+        (n.tag === "table" && /^(table|grid|treegrid)$/i.test(n.attrs.role))) return;
+    if (n.tag !== "p" || n.context.isHidden) continue;
+    const length = n.readableText().length;
+    // An unpaired closing tag can create an empty spacer paragraph.
+    if (n.parent !== parent || (!length && n.find("img"))) count = chars = 0;
+    parent = n.parent;
+    if (!length) continue;
+    count++;
+    chars += length;
+    if (count >= 3 && chars >= 300) {
+      if (column && column !== parent) return;
+      column = parent;
+    }
+  }
+  return column;
+}
+
 export function extractBlocks(root, datelines) {
   const bodies = [];
   for (const el of root.findAll("body")) {
@@ -1095,12 +1122,15 @@ export function extractBlocks(root, datelines) {
         if (LAYOUT_TABLE_MARKERS.has(ch.tag) || hasLayout.has(ch.nodeId)) cl = true;
       }
       // Malformed tables can swallow the remaining post in a non-cell subtree.
-      if(cur.tag==="table" && cur.children.some(c=>typeof c!=="string" && (c.tag==="div"||c.tag==="section") && hasBlockDesc.has(c.nodeId)))cl=true
+      if (cur.tag === "table" && cur.children.some(c =>
+        typeof c !== "string" && /^(div|section|center)$/.test(c.tag) &&
+        hasBlockDesc.has(c.nodeId))) cl = true;
       // Older sites put an entire essay beside a navigation cell. Keep grids
       // and header tables atomic, even when they contain long descriptions.
       if (cur.tag === "table" && !cl) {
         const rows = directTableRows(cur);
-        if (rows.length === 1 && !cur.find("th") && !cur.find("caption")) {
+        if (rows.length === 1 && !cur.find("th") && !cur.find("caption") &&
+            !cur.find("thead") && !/^(table|grid|treegrid)$/i.test(cur.attrs.role)) {
           for (const cell of directRowCells(rows[0])) {
             if (cell.readableText(true).split("\n\n").filter(p => p.length >= 100).length >= 3) {
               proseRows.add(rows[0]);
@@ -1217,5 +1247,26 @@ export function extractBlocks(root, datelines) {
   };
 
   for (const start of roots) walk(start);
+  // Revisit at most one dominant wrapper. A nested menu can otherwise
+  // hide a whole story from the scorer inside a single table block.
+  if (blocks.some(b => b.tag === "table")) {
+    const total = blocks.reduce((sum, b) => sum + b.wordCount, 0);
+    const candidate = blocks.find(b => b.tag === "table" && b.wordCount * 2 > total);
+    if (candidate?.linkCount && candidate.linkWordCount * 2 < candidate.wordCount) {
+      const table = candidate.element;
+      const column = proseColumn(table);
+      if (column) {
+        // Open only the ancestor tables, leaving sibling data grids atomic.
+        for (let n = column; n !== table.parent; n = n.parent)
+          if (n.tag === "table") layoutTables.add(n.nodeId);
+        const tail = blocks.splice(candidate.blockId);
+        walk(table);
+        for (let i = 1; i < tail.length; i++) {
+          tail[i].blockId = blocks.length;
+          blocks.push(tail[i]);
+        }
+      }
+    }
+  }
   return blocks;
 }

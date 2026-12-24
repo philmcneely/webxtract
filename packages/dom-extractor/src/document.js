@@ -432,6 +432,7 @@ export function spanRange(main, all, root, blocks, notes, picked, article) {
         bounds.add(n);
     }
     for (const edge of [picked[0].element, last]) {
+      if (!edge.parent) continue;
       const siblings = kids(edge.parent),
         i = siblings.indexOf(edge);
       for (const delta of [-1, 1]) {
