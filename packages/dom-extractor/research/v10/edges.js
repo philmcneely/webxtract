@@ -36,6 +36,13 @@ function trimDetached(blocks, selected, scores) {
     // Malformed pages can append raw data directly after the page footer.
     if (footer && /^(body|html)$/.test(n.parent?.tag) && b.tag === "#inline")
       return selected.slice(0, j);
+    // A detached menu can collapse into one block. Require a link-heavy
+    // final block outside the prose container and the main landmark.
+    if (j === selected.length - 1 && !b.context.inMain &&
+        (links >= 2 || footer || b.linkCount >= 5) &&
+        b.linkCount >= 2 && b.linkWordCount * 2 > b.wordCount &&
+        !/^(pre|blockquote)$/.test(b.tag) && !(b.tag === "table" && hasTableSemantics(n)))
+      return selected.slice(0, j);
     const separateList = links && b.tag === "li" && blocks[i - 1].tag === "li" &&
       n.parent !== blocks[i - 1].element.parent;
     if (!separateList && !(scores[i] < 0.85 && (footer || links >= 2))) continue;

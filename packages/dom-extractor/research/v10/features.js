@@ -245,7 +245,10 @@ export function features(html, document = true, url = null) {
     blocks = extractBlocks(root, datelines),
     schema = document ? [] : null,
     meta = extractMetadata(root, schema);
-  const stats = new Map(),
+  // Preorder IDs are dense within this parse. Keep the discovery order
+  // separately because equal root scores are resolved by first encounter.
+  const byNode = new Array(root.order.length + 1),
+    stats = [],
     paths = [],
     counts = new Map();
   const end = root.find("body") ? root : null;
@@ -268,14 +271,16 @@ export function features(html, document = true, url = null) {
     );
   let longest = 0,
     links = 0;
-  for (const [i, b] of blocks.entries()) {
+  for (let i = 0; i < n; i++) {
+    const b = blocks[i];
     counts.set(b.text, (counts.get(b.text) || 0) + 1);
     links += b.linkWordCount;
     if (b.wordCount > blocks[longest].wordCount) longest = i;
-    paths.push([]);
+    const path = paths[i] = [];
     for (let p = b.element; p && p !== end; p = p.parent) {
-      if (!stats.has(p))
-        stats.set(p, {
+      let z = byNode[p.nodeId];
+      if (!z) {
+        z = byNode[p.nodeId] = {
           node: p,
           first: i,
           last: i,
@@ -285,9 +290,10 @@ export function features(html, document = true, url = null) {
           prose: 0,
           longest: 0,
           paras: 0,
-        });
-      let z = stats.get(p);
-      paths[i].push(z);
+        };
+        stats.push(z);
+      }
+      path.push(z);
       z.last = i;
       z.count++;
       z.words += b.wordCount;
@@ -298,13 +304,12 @@ export function features(html, document = true, url = null) {
     }
   }
   const totalFree = total - links;
-  const pathInfo = new Map();
+  const pathInfo = new Array(byNode.length);
   // Adjacent, repeated sibling elements often encode a thread or a list.
-  for (const [p, z] of stats) {
-    const k = p.parent;
+  for (const z of stats) {
+    const p = z.node, k = p.parent;
     if (!k) continue;
-    if (!pathInfo.has(k)) pathInfo.set(k, new Map());
-    const siblings = pathInfo.get(k);
+    const siblings = pathInfo[k.nodeId] ??= new Map();
     const signature = p.tag + " " + (p.attrs.class || "");
     let g = siblings.get(signature);
     if (!g) {
@@ -381,7 +386,8 @@ export function features(html, document = true, url = null) {
     const intros = [];
     const rows = [];
     if (document)
-      for (const [p, z] of stats) {
+      for (const z of stats) {
+        const p = z.node;
         if (
           !/^(#document|main|body|div|article|section|form|td|blockquote)$/.test(
             p.tag,
@@ -393,7 +399,7 @@ export function features(html, document = true, url = null) {
           (a.class || "") + " " + (a.id || "") + " " + (a["data-testid"] || "");
         // Rank intact subtrees against the alternative of clipping a landmark.
         // Only category flags and within-page measurements reach the model.
-        const parent = stats.get(p.parent);
+        const parent = byNode[p.parent?.nodeId];
         z.x = [
           ...summary(z),
           ...repeats(z),

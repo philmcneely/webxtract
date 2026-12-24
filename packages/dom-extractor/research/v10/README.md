@@ -125,3 +125,28 @@ The Markdown score measures rendered text coverage. It cannot assess heading lev
 images or formatting fidelity. The timer includes HTML parsing and requested output conversion
 after 32 warmups. File reads, Markdown rendering for scoring, and scoring itself are excluded.
 Use this corpus for regression testing. Its examples informed development and are concentrated in financial news.
+
+## Paired body regression check
+
+Run from `packages/dom-extractor`. The comparison takes two compiled bundles and a UTF-8 JSONL file. Each row needs `html`, an optional `url`, and either a plain `body` reference or a `markdown` reference. Markdown references and predictions are rendered to text. The script counts each page once per format and reports gains and losses separately at F1 ≥ 0.90. Empty predictions receive zero. `lower` counts any decrease in F1, even if the page still passes. `changedMetadata` counts changes to title, authors or publication day, regardless of correctness.
+
+To reproduce the public WebMainBench checks, download [the two JSONL files](https://huggingface.co/datasets/opendatalab/WebMainBench/tree/5da0972e9b58d0c7891ae75053ced97c268f52e3) and [lid.176.ftz](https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.ftz). Use a Python environment with `fasttext-wheel` and `lxml`. Set `inputs` to the directory containing those files.
+
+```sh
+b=research/v10/bench
+git show 4f15e2151e48e41b10e586a532bed498c56507b9:packages/dom-extractor/dist/index.js > baseline.mjs
+python3 "$b/webmain.py" en "$inputs/WebMainBench_545.jsonl" "$inputs/lid.176.ftz" > en.jsonl
+python3 "$b/webmain.py" zh "$inputs/webmainbench.jsonl" "$inputs/lid.176.ftz" > zh.jsonl
+node "$b/body.mjs" en.jsonl baseline.mjs dist/index.js
+node "$b/body.mjs" zh.jsonl baseline.mjs dist/index.js --pairs
+```
+
+The calibrated subset supplies English Markdown references. For Chinese, use visible text from the annotated subtree and exclude the ten news publisher domains above. Language identification runs on reference content. The extractor receives only the URL and page HTML with annotation markers removed. English uses normalized word overlap and Chinese uses character bigrams. These are Webxtract regression metrics. They differ from the official WebMainBench scoring protocol.
+
+| Simple text | Pages | Mean F1 before | Mean F1 after | Passes before | Passes after | Empty before | Empty after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WebMainBench English | 453 | 83.50% | 84.16% | 320 | 323 | 23 | 19 |
+| WebMainBench Chinese | 674 | 77.38% | 78.36% | 432 | 434 | 50 | 41 |
+| Chinese financial news | 1,024 | 94.06% | 94.63% | 922 | 924 | 16 | 9 |
+
+Compared with `4f15e21`, all 20 recovered text results improved F1 and seven crossed the pass threshold. Rendered Markdown scores were unchanged on all 2,151 pages. These inputs have body labels only. They cannot establish whether metadata on newly recovered pages is correct. The corpora were used for regression checks during development and should not be described as a blind evaluation.

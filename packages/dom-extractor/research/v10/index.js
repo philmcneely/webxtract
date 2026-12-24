@@ -398,6 +398,47 @@ function restoreProse(f, selected, scores) {
   }
 }
 
+// The page and block classifiers sometimes disagree on link-heavy pages
+// and single-block documents. Use one contiguous run of sibling prose as
+// independent evidence. Weight the block votes by unlinked text, so menu
+// labels and isolated high-confidence fragments cannot carry a section.
+function recoverProse(blocks, scores, page) {
+  let best, parent, start, sum, longest, weight = 0, words = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    // Preformatted essays are common in old HTML, but so are raw
+    // numeric dumps and programs. Require sentence evidence in a pre.
+    if (!contentBlock(b) || !/^(p|div|#inline|blockquote|pre|table)$/.test(b.tag) ||
+        (b.tag === "pre" && !/\p{L}(?:[.!?](?:\s|$)|[。！？])/u.test(b.text)) ||
+        (b.tag === "table" && !b.element.find("p") && !b.element.find("br"))) {
+      words = 0;
+      continue;
+    }
+    if (!words || b.element.parent !== parent) {
+      parent = b.element.parent;
+      start = i;
+      sum = words = longest = 0;
+    }
+    const n = b.wordCount - b.linkWordCount;
+    longest = Math.max(longest, n);
+    words += n;
+    sum += scores[i] * n;
+    // Many short product names can also add up to a long run.
+    if (longest < 15 || words < (start === i ? 60 : 40) || sum <= weight) continue;
+    const vote = sum / words;
+    // On a single long block the page classifier lacks paragraph counts
+    // and neighbors. Trust the local vote there. Otherwise require both
+    // classifiers to support promoting a previously rejected page.
+    let confidence = page;
+    if (page < 0.5)
+      confidence = blocks.length === 1 && words >= 160 ? vote : (page + vote) / 2;
+    if (vote < 0.25 || confidence < 0.5) continue;
+    best = { start, end: i, confidence };
+    weight = sum;
+  }
+  return best;
+}
+
 const enc = new TextEncoder();
 export async function extract(html, options = {}) {
   if (typeof html !== "string")
@@ -417,8 +458,15 @@ export async function extract(html, options = {}) {
   const start = performance.now(),
     f = features(html, formats.rich, url);
   const scores = f.body.map(b => forests.body(b.x));
-  const p = pageScore(f, scores),
-    isArticle = p >= 0.5;
+  const page = pageScore(f, scores);
+  let selected = [];
+  for (let i = 0; i < scores.length; i++)
+    if (scores[i] >= 0.5) selected.push(i);
+  const fallback = page < 0.5 || !selected.length
+    ? recoverProse(f.blocks, scores, page)
+    : null;
+  const p = fallback?.confidence ?? page;
+  const isArticle = p >= 0.5;
   const enabled = isArticle || formats.rich;
   const title = enabled && best(f.title, forests.title),
     date = enabled && best(publicationDates(f, url), forests.date);
@@ -427,10 +475,10 @@ export async function extract(html, options = {}) {
     : [];
   const credit = names.filter((c) => c.p >= 0.5);
   const presence = names.reduce((v, c) => Math.max(v, c.p), 0);
-  let selected = [];
-  if (enabled)
-    for (let i = 0; i < scores.length; i++)
-      if (scores[i] >= 0.5) selected.push(i);
+  if (!enabled) selected = [];
+  if (fallback && !selected.length) {
+    for (let i = fallback.start; i <= fallback.end; i++) selected.push(i);
+  }
   // A short UI label can outrank a single unwrapped post. Require a
   // unique substantial low-link block inside an explicit article.
   if (isArticle && selected.length <= 1 && (f.blocks[selected[0]]?.wordCount || 0) < 5) {
@@ -438,7 +486,9 @@ export async function extract(html, options = {}) {
       /^(div|p)$/.test(b.tag) && contentBlock(b) && b.wordCount >= 80 && scores[i] >= 0.35);
     if (posts.length === 1) selected = [posts[0].blockId];
   }
-  const clip = isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
+  // A recovered run may cover just one part of a longer document.
+  // Let the rich renderer keep ranking complete regions on these pages.
+  const clip = !fallback && isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
   if (isArticle && selected.length) {
     selected = continueSection(f.blocks, selected, scores);
     restoreProse(f, selected, scores);
