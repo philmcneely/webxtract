@@ -10,15 +10,18 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css?v=34cbc201ce" />
   <style>
-    .body-comparison:has([name="bench-metric"]:checked:not([value="f1"])) #jev { display: none; }
-    #jev th { color: var(--ink-strong); font-weight: 500; }
-    #jev div { display: flex; justify-content: space-between; gap: 0.4rem; }
-    #jev span:last-child { font-weight: 600; }
+    .body-comparison .scores .unscored { color: var(--muted); }
+    .body-comparison .scores .unscored::after { background: none; }
+    .body-comparison .scores > thead th:last-child { width: 11%; }
+    .body-comparison .scores > thead th:first-child { width: 23%; }
+    .body-comparison .scores th, .body-comparison .scores td { padding-inline: 0.35rem; }
+    .body-comparison .scores th:first-child { padding-left: 0; }
+    @media (min-width: 681px) and (max-width: 1000px) {
+      .body-comparison .scores :is(th, td) { padding-inline: 0.2rem; overflow-wrap: anywhere; }
+    }
     @media (max-width: 680px) {
-      #jev, #jev tr, #jev th, #jev td { display: block; }
-      #jev th { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
-      #jev td { text-align: left; }
-      #jev td::before { display: none; }
+      .body-comparison .scores tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .body-comparison .scores tbody tr td { grid-column: auto; }
     }
   </style>
 </head>
@@ -232,22 +235,10 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         <table class="scores" aria-describedby="metric-description">
           <thead></thead>
           <tbody></tbody>
-          <tfoot id="jev">
-            <tr>
-              <th scope="row">Jev 1.13.0<small>WebMainBench · Plain text F1</small></th>
-              <td colspan="5">
-                <div>
-                  <span><small>English · 453</small>76.24%</span>
-                  <span><small>Chinese · 191</small>75.51%</span>
-                  <span><small>Overall · 644 pages</small>76.02%</span>
-                </div>
-              </td>
-            </tr>
-          </tfoot>
         </table>
         <details class="bench-method">
           <summary>Method and limitations</summary>
-          <p>Jev 1.13.0 scores use plain text in both views. The API run covered 453 English and 191 of 674 Chinese WebMainBench pages before hitting a token limit. The overall F1 weights each completed page equally.</p>
+          <p>Jev 1.13.0 scores use plain text in both views. The API run covered 453 English and 191 of 674 Chinese WebMainBench pages before hitting a token limit. N/A indicates an unmeasured dataset or latency metric.</p>
           <p>Simple compares plain text. Markdown compares the text rendered from Markdown, with frontmatter off. These scores measure the article body only. They do not measure formatting fidelity or metadata accuracy.</p>
           <p>F1 measures the overlap between extracted and reference text, balancing missing content against extra content. We count normalized words in English and overlapping pairs of characters in Chinese. Each page has equal weight within its dataset. Empty outputs score zero.</p>
           <p>Alongside WCXB and engineering blogs, we used English and Chinese subsets of <a href="https://huggingface.co/datasets/opendatalab/WebMainBench">WebMainBench</a>, the <a href="https://github.com/wwwxmu/Dataset-for-web-main-content-extraction">Chinese financial news corpus</a>, and 133 Newspaper test pages. All datasets have informed development.</p>
@@ -368,7 +359,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./benchmarks.js?v=c9b6f75c20"></script>
+  <script type="module" src="./benchmarks.js?v=jev-column-1"></script>
   <script type="module" src="./app.js?v=c67a5cd933"></script>
 </body>
 </html>
