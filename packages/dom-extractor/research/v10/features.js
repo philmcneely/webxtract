@@ -148,7 +148,7 @@ function sources(meta, root, blocks, url, datelines) {
       at.itemprop === "datePublished" ||
       at.itemprop === "dateCreated" ||
       (n.tag === "meta" &&
-        /^(?:date|publish(?:ed)?[-_]?time|pub[-_]?date|published|dc.date.published)$/i.test(
+        /^(?:date|firstpublishedtime|publish(?:ed)?[-_]?time|pub[-_]?date|published|dc.date.published)$/i.test(
           at.name,
         ))
     )

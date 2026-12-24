@@ -13,7 +13,7 @@ import { tableCandidate, documentTable } from "./document-table.js";
 import { documentHtml } from "./document-html.js";
 import { documentMetadata, countWords } from "./document-metadata.js";
 import { discussionContent } from "./discussions.js";
-import { BLOCK_TAGS } from "./html-tree.js";
+import { BLOCK_TAGS, wordCount } from "./html-tree.js";
 import {
   cls,
   text,
@@ -34,6 +34,7 @@ import { equation, mathText, mathMarkdown } from "./equations.js";
 import { collectNotes } from "./notes.js";
 
 function ignored(n) {
+  if (n.auxiliary) return true;
   const { tag: t, attrs: a } = n,
     c = cls(n);
   if (
@@ -119,7 +120,7 @@ function ignored(n) {
     return false;
   if (
     a.hidden != null ||
-    /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important)?\s*(?:;|$)/i.test(
+    !n.revealed && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important)?\s*(?:;|$)/i.test(
       a.style,
     ) ||
     /(?:^|\s)(?:hidden|sr-only|visually-hidden|screen-reader-text|sidenote|line-numbers|skip-link)(?:\s|$)/.test(
@@ -501,8 +502,8 @@ export function renderDocument(
     ? pageName.slice(heading.length)
     : "";
   const suffix = remainder.match(/^\s+([-–—|/·])\s+(.+)$/);
-  const suffixWords = suffix?.[2].split(/\s+/).length || 0;
-  const sectionName = heading.split(/\s+/).length;
+  const suffixWords = suffix ? wordCount(suffix[2]) : 0;
+  const sectionName = wordCount(heading);
   const isSite =
     suffix &&
     (suffix[2] === meta.ogSiteName?.toLowerCase() ||

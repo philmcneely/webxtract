@@ -60,3 +60,42 @@ test("the public text and Markdown paths agree on a detached footer", async () =
     assert.doesNotMatch(content, /newsletter/);
   }
 });
+
+const weakNotice = "<div><p>Subscribe to new reports.</p></div>";
+
+test("navigation separates a detached notice but cannot truncate a later section", () => {
+  const gap = '<div><a href="/a">Previous</a></div><div><a href="/b">Next</a></div>';
+  const scores = b => b.linkCount ? 0.1 : b.text.includes("station") ? 0.95 : 0.6;
+  assert.deepEqual(select(body + gap + weakNotice, scores), select(body, scores));
+  for (const continuation of [
+    "<h2>Further observations</h2>" + weakNotice,
+    "<pre>measure()</pre>",
+    "<table><tr><th>Gauge</th><td>17</td></tr></table>",
+    "<blockquote>From the field log</blockquote>",
+    story,
+  ]) {
+    const html = body + gap + continuation;
+    assert.equal(select(html, scores).length, select(body + continuation, scores).length);
+  }
+});
+
+test("a later main can contain the story when the first main only holds metadata", async () => {
+  const html = `<body><article><main><h1>The river</h1><ul><li>2024-01-04</li></ul></main>
+    <main>${story}</main></article><article>More</article></body>`;
+  const result = await extract(html, { formats: ["markdown"] });
+  assert.match(result.markdown, /At station 0/);
+  assert.match(result.markdown, /At station 5/);
+});
+
+test("separate links either side of an unselected data table do not form a menu", () => {
+  const link = '<div><a href="/">Source</a></div>';
+  const data = `<table><tr><th>Field notes</th><td>${story}</td></tr></table>`;
+  const scores = b => b.tag === "table" || b.linkCount ? 0.1 : b.text.includes("station") ? 0.95 : 0.6;
+  assert.equal(select(body + link + data + link + weakNotice, scores).length, 7);
+});
+
+test("discard stray text following a page footer without dropping the final paragraph", () => {
+  const html = `<html><body>${body}<footer>Site navigation</footer></body>Some stray data</html>`;
+  const ids = select(html, b => b.context.inFooter ? 0.1 : b.tag === "p" ? 0.95 : 0.6);
+  assert.deepEqual(ids, select(body));
+});
