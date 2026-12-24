@@ -968,7 +968,8 @@ function resetDemo(selectedExample) {
 
 async function runDemo(example, initialLoad = false) {
   resetDemo(example);
-  if (example) renderView(example.dataset.open);
+  // Start in the selected output view. Example clicks use their own preferred view.
+  if (example && !initialLoad) renderView(example.dataset.open);
   const raw = input.value.trim();
   if (!raw) return;
   const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
