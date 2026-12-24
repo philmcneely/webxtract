@@ -1,32 +1,16 @@
-import { extract } from "./webxtract.browser.mjs?v=520eaca775";
+import { extract } from "./webxtract.browser.mjs?v=b255f3ecab";
 import { marked } from "./vendor/marked.esm.js";
 import DOMPurify from "./vendor/purify.es.mjs";
 import sampleHtml from "./samples/articles.mjs?v=b8a613e085";
 
 const $ = (id) => document.getElementById(id);
 
-const rows = [
-  {"name": "Webxtract · Markdown", "tip": "formats: ['markdown'] returns Markdown, metadata and structured media.", "featured": true, "all": 75.67, "title": 98.17, "author": 83.39, "date": 96.47, "body": 93.8, "p50": 7.38, "p90": 21.18, "p95": 29.76},
-  {"name": "Webxtract · Text", "tip": "The default returns plain text and article metadata.", "featured": true, "all": 73.49, "title": 97.04, "author": 81.73, "date": 95, "body": 90.85, "p50": 4.02, "p90": 10.8, "p95": 14.78},
-  {"name": "Firecrawl HTML (Rust)", "featured": false, "all": 8.05, "title": 30.42, "author": 30.4, "date": 71.03, "body": 78.03, "p50": 3.92, "p90": 9.73, "p95": 12.29},
-  {"name": "Firecrawl Local", "featured": false, "all": 2.85, "title": 26.9, "author": 26.91, "date": 66.03, "body": 77.32, "p50": 10.29, "p90": 31.24, "p95": 41.3},
-  {"name": "Defuddle", "featured": false, "all": 50.67, "title": 87.32, "author": 65.45, "date": 85, "body": 91.41, "p50": 96.11, "p90": 259.63, "p95": 378.65},
-  {"name": "Trafilatura", "featured": false, "all": 48.32, "title": 78.59, "author": 71.43, "date": 93.09, "body": 91.97, "p50": 21.81, "p90": 69.31, "p95": 101.51},
-  {"name": "Readability + jsdom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 71.29, "p90": 204.7, "p95": 264.33},
-  {"name": "Readability + linkedom", "featured": false, "all": 31.54, "title": 80.7, "author": 44.02, "date": 71.18, "body": 92.25, "p50": 13.91, "p90": 42.09, "p95": 63.47},
-];
-const accuracy = ["all", "title", "author", "date", "body"].map(key => ({
-  key, label: key === "all" ? "All four" : key[0].toUpperCase() + key.slice(1),
-  max: 100, ticks: ["0%", "25%", "50%", "75%", "100%"],
-}));
-const speed = ["p50", "p90", "p95"].map(key => ({
-  key, label: key, log: true, logMin: 1, logMax: 1000,
-  ticks: ["1 ms", "10 ms", "100 ms", "1 s"],
-}));
 const sizes = [
-  { name: "Webxtract", featured: true, kb: 99.836 },
+  { name: "Webxtract", featured: true, kb: 99.771 },
   { name: "Readability", kb: 11.473 },
   { name: "Defuddle full", kb: 224.324 },
+  { name: "Firecrawl HTML (Rust)", kb: 1038.351,
+    tip: "Native macOS arm64 binary plus its Node.js loader. Size varies by platform." },
 ];
 
 function esc(s) {
@@ -102,10 +86,8 @@ function chart(id, dataset, metrics, format, higherIsBetter = false) {
   render(metrics[0].key);
 }
 
-chart("acc", rows, accuracy, v => v.toFixed(2) + "%", true);
-chart("speed", rows, speed, v => v.toFixed(2) + " ms");
 chart("size", sizes, [{
-  key: "kb", label: "Gzip", max: 240, ticks: ["0", "60", "120", "180", "240 KB"],
+  key: "kb", label: "Gzip", max: 1200, ticks: ["0", "300", "600", "900", "1200 KB"],
 }], v => v.toFixed(2) + " KB");
 
 // Install copy
@@ -1078,4 +1060,8 @@ for (const example of examples) {
 
 const defaultExample = demo.querySelector("[data-default]");
 input.value = defaultExample.dataset.url;
-runDemo(defaultExample, true);
+runDemo(defaultExample, true).then(() => {
+  // The demo expands above the comparison after the initial fragment scroll.
+  if (location.hash === "#benchmarks")
+    $("benchmarks").scrollIntoView({ behavior: "instant" });
+});

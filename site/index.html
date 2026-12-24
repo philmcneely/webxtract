@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Webxtract | A 99.8 KB machine learning library for extracting articles from HTML</title>
-  <meta name="description" content="Extract article text and Markdown from HTML in 99.8 KB gzipped. Extracts title, authors, publication date, and article body from HTML in a median of 4.02 ms for text and 7.38 ms for Markdown using a streaming tokenizer and quantized tree models." />
+  <meta name="description" content="Extract article text and Markdown from HTML in 99.8 KB gzipped. Extracts title, authors, publication date, and article body from HTML using a streaming tokenizer and quantized tree models." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=59e21e5847" />
+  <link rel="stylesheet" href="./style.css?v=34cbc201ce" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -49,7 +49,7 @@
     <!-- Hero -->
     <section class="hero">
       <h1>A 99.8 KB machine learning library for extracting articles from HTML</h1>
-      <p>A small model that extracts structured fields from raw HTML in 4&nbsp;ms on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>. Free and open source.</p>
+      <p>A small model that extracts structured fields from raw HTML on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>. Free and open source.</p>
       <button id="copy-install" type="button" aria-label="Copy npm install webxtract">
         <span class="muted">$</span><span id="install-command">npm install webxtract</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="2.5" width="13" height="15" rx="1"/><path d="M4 7H3v14h12v-1"/></svg>
@@ -200,50 +200,84 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 <span class="sc"># "Why we batched our writes" ["Tae Kim"] "2026-05-04"</span></code></pre>
     </div>
 
-    <!-- Benchmarks (Accuracy, Speed, Size — 710-page holdout) -->
-    <section class="benchmarks" id="benchmarks">
-      <!-- 1. ACCURACY -->
-      <figure class="gpu-chart" id="chart-accuracy">
-        <div class="chart-head">
-          <div class="chart-title-wrap">
-            <h2>Accuracy on 710 held-out pages</h2>
-            <div class="chart-pills" id="acc-pills" role="tablist" aria-label="Accuracy metric"></div>
+    <section class="benchmarks" id="benchmarks" aria-label="Benchmarks">
+      <section class="gpu-chart comparison field-comparison" aria-labelledby="field-title">
+        <div class="compare-head">
+          <div class="score-title">
+            <h2 id="field-title">Article field accuracy</h2>
+            <button type="button" class="score-help" aria-label="How field accuracy is measured" aria-describedby="field-help">?</button>
+            <span class="score-tip" role="tooltip" id="field-help">How often the extractor got the field right, counting only pages with a known answer.</span>
           </div>
-          <span class="chart-hint">higher is better</span>
-        </div>
-        <div class="chart-grid" id="acc-grid"></div>
-        <figcaption class="chart-note" id="acc-note">
-          270 publisher groups, scored against RSS and Atom feeds. Title and body use token F1 ≥ 0.90. Authors and calendar dates require exact normalized matches. All four must pass on the same page (596 fully labeled pages). Feeds can omit captions or truncate articles. <a href="https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md">Method and limitations</a>
-        </figcaption>
-      </figure>
-
-      <!-- 2. SPEED -->
-      <figure class="gpu-chart" id="chart-speed">
-        <div class="chart-head">
-          <div class="chart-title-wrap">
-            <h2>Speed on 710 held-out pages</h2>
-            <div class="chart-pills" id="speed-pills" role="tablist" aria-label="Speed metric"></div>
+          <div class="format-switch" role="group" aria-label="Output format for both comparisons">
+            <label><input type="radio" name="field-format" value="simple">Simple</label>
+            <label><input type="radio" name="field-format" value="markdown" checked>Markdown</label>
           </div>
-          <span class="chart-hint">log scale · lower is better</span>
         </div>
-        <div class="chart-grid" id="speed-grid"></div>
-        <figcaption class="chart-note">
-          Each parser processed the same 710 pages after 48 warmups. Times include parsing and exclude downloads. Webxtract v0.0.5 returns one body format per run. Defuddle returns both Markdown and cleaned markup. <a href="https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md">Timing method and results</a>
-        </figcaption>
-      </figure>
+        <div class="compare-tools">
+          <div class="metric-switch" role="group" aria-label="Field accuracy dataset"></div>
+          <div class="language-picker" hidden>
+            <label for="field-language">Language</label>
+            <select id="field-language"></select>
+          </div>
+        </div>
+        <p class="metric-description" id="field-description" aria-live="polite"></p>
+        <table class="scores field-scores" aria-describedby="field-description">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <p class="compare-note" id="field-note"></p>
+        <details class="bench-method">
+          <summary>How we score article fields</summary>
+          <p>Title and body each need an F1 of at least 0.90. We compare words, using overlapping character pairs for Chinese, Japanese, Thai, Khmer, Lao and Burmese on NewsXLM. Authors must match the normalized reference names in any order. WCXB and engineering blogs count explicit empty author lists. NewsXLM only scores pages with named authors. Dates must match the calendar day. We exclude ambiguous or incomplete reference dates. A missing prediction fails a labeled field.</p>
+          <p>All four is the share of fully labeled pages that pass every field together. It measures how often you get a complete article record. Simple scores plain body text. Markdown scores the text rendered from Markdown. The format switch updates both comparisons.</p>
+          <p>We tested <a href="https://github.com/taehnkim/webxtract/commit/81da1e3b485ba9f3cd19d94e2947ed4a95949ab9">Webxtract 81da1e3</a>, Readability 0.6.0, Defuddle 0.19.13, Trafilatura 2.2.0 and <a href="https://www.npmjs.com/package/@firecrawl/html-extractor/v/0.1.2">Firecrawl HTML (Rust) 0.1.2</a>. On WCXB and engineering blogs, we ran Trafilatura separately with metadata enabled and paired its fields with the same pages from the body benchmark. Body latency excludes this extra step.</p>
+          <p>We sampled 2,080 pages from 384 sites across all 56 <a href="https://huggingface.co/datasets/ispras-crawlers/newsxlm/tree/e7b3dc65f564959869008b9968ad726ffb266638">NewsXLM</a> language groups. The overall score gives each labeled page equal weight. Some groups cover just one site, so their scores may reflect a single layout. N/A means there are no usable labels for that field.</p>
+          <p>We use subsets of Murrough Foley’s <a href="https://github.com/Murrough-Foley/web-content-extraction-benchmark/tree/c039d5ee9f5a3a984a0e167e63aacd04e76e78a9">Web Content Extraction Benchmark (WCXB)</a> and our engineering blog collection.</p>
+          <p>These pages have informed development. We group them by source, combining 346 development pages and 75 former holdout pages for WCXB. The engineering blog dataset on GitHub covers 150 development pages from 31 sites. It includes URLs, field labels, body word counts and HTML checksums. You’ll need your own page snapshots to rerun extraction.</p>
+        </details>
+      </section>
 
-      <!-- 3. SIZE -->
+      <section class="gpu-chart comparison body-comparison" aria-labelledby="benchmark-title">
+        <div class="compare-head">
+          <h2 id="benchmark-title">Body extraction benchmarks</h2>
+          <div class="format-switch" role="group" aria-label="Body output format for both comparisons">
+            <label><input type="radio" name="bench-format" value="simple">Simple</label>
+            <label><input type="radio" name="bench-format" value="markdown" checked>Markdown</label>
+          </div>
+        </div>
+        <div class="compare-tools">
+          <div class="metric-switch" role="group" aria-label="Benchmark metric">
+            <label class="metric-help"><input type="radio" name="bench-metric" value="f1" aria-label="Mean F1" aria-describedby="f1-help" checked>Mean F1<span class="score-tip" role="tooltip" id="f1-help">How closely the text matches the article on average, counting both missing text and extra clutter.</span></label>
+            <label><input type="radio" name="bench-metric" value="p50">Latency p50</label>
+            <label><input type="radio" name="bench-metric" value="p95">Latency p95</label>
+          </div>
+        </div>
+        <p class="metric-description" id="metric-description" aria-live="polite"></p>
+        <table class="scores" aria-describedby="metric-description">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <details class="bench-method">
+          <summary>Method and limitations</summary>
+          <p>Simple compares plain text. Markdown compares the text rendered from Markdown, with frontmatter off. These scores measure the article body only. They do not measure formatting fidelity or metadata accuracy.</p>
+          <p>F1 measures the overlap between extracted and reference text, balancing missing content against extra content. We count normalized words in English and overlapping pairs of characters in Chinese. Each page has equal weight within its dataset. Empty outputs score zero.</p>
+          <p>Alongside WCXB and engineering blogs, we used English and Chinese subsets of <a href="https://huggingface.co/datasets/opendatalab/WebMainBench">WebMainBench</a>, the <a href="https://github.com/wwwxmu/Dataset-for-web-main-content-extraction">Chinese financial news corpus</a>, and 133 Newspaper test pages. All datasets have informed development.</p>
+          <p>Each extractor ran on the same shuffled pages and 32 warmup pages. We grouped individual page timings by source after the runs. Timing includes HTML parsing and output conversion, excluding downloads, disk reads and scoring. We timed each page once per format on Apple M1 with Node 22.24.0 or Python. We ran Webxtract and Firecrawl HTML separately from the other extractors on the same inputs. System load varied, so small timing differences are inconclusive.</p>
+          <p>We ran these benchmarks on Dec 24, 2026 with <a href="https://github.com/taehnkim/webxtract/commit/81da1e3b485ba9f3cd19d94e2947ed4a95949ab9">Webxtract 81da1e3</a>, Readability 0.6.0 with Turndown 7.2.5 for Markdown, Defuddle 0.19.13 and Trafilatura 2.2.0 with comments off. Readability and Defuddle used LinkeDOM 0.18.15. Defuddle’s Simple timing includes converting its HTML to text. We ran <a href="https://www.npmjs.com/package/@firecrawl/html-extractor/v/0.1.2">Firecrawl HTML (Rust) 0.1.2</a> locally in Node with metadata enabled. It always generates Markdown. Simple also requests plain text.</p>
+        </details>
+      </section>
+
       <figure class="gpu-chart" id="chart-size">
         <div class="chart-head">
           <div class="chart-title-wrap">
-            <h2>Browser bundle size</h2>
+            <h2>Bundle size</h2>
             <div class="chart-pills" id="size-pills" role="tablist" aria-label="Size metric"></div>
           </div>
           <span class="chart-hint">lower is better</span>
         </div>
         <div class="chart-grid" id="size-grid"></div>
         <figcaption class="chart-note">
-          Minified JavaScript with gzip level 9, excluding the browser DOM. All formats share one 99,836-byte browser bundle. The Node bundle is 98,289 bytes. Python and native libraries are excluded.
+          Gzip level 9. Browser bundles include minified JavaScript and exclude the browser DOM. Webxtract v0.0.7 uses 99,771 bytes in the browser and 99,087 bytes in Node. Firecrawl HTML 0.1.2 includes the native macOS arm64 binary and minified Node.js loader. Its size varies by platform. Trafilatura runs in Python and is excluded.
         </figcaption>
       </figure>
     </section>
@@ -279,7 +313,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
 <span class="arch-line">                           |</span>
 <span class="arch-line">                           v</span>
 <span class="arch-line">  +-------------------------------------------------+</span>
-<span class="arch-line">  |</span>  <span class="arch-num">3.</span> Score candidates with 8 tiny tree models    <span class="arch-line">|</span>   <span class="arch-note">29.5 KB weights</span>
+<span class="arch-line">  |</span>  <span class="arch-num">3.</span> Score candidates with decision trees        <span class="arch-line">|</span>   <span class="arch-note">quantized weights</span>
 <span class="arch-line">  +-------------------------------------------------+</span>
 <span class="arch-line">                           |</span>
 <span class="arch-line">                           v</span>
@@ -309,6 +343,7 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=ca42845373"></script>
+  <script type="module" src="./benchmarks.js?v=c9b6f75c20"></script>
+  <script type="module" src="./app.js?v=c67a5cd933"></script>
 </body>
 </html>
