@@ -231,6 +231,66 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
         </details>
       </section>
 
+      <section class="gpu-chart comparison" id="jev" aria-labelledby="jev-title">
+        <div class="compare-head">
+          <h2 id="jev-title">Jev comparison · WebMainBench</h2>
+        </div>
+        <p class="metric-description" id="jev-description">Mean body F1 for plain text on the same 644 pages. Each page counts equally toward the overall score.</p>
+        <table class="scores" aria-labelledby="jev-title" aria-describedby="jev-description">
+          <thead>
+            <tr>
+              <th scope="col">Extractor</th>
+              <th scope="col">English<small>453 pages</small></th>
+              <th scope="col">Chinese<small>191 pages</small></th>
+              <th scope="col">Overall<small>644 pages</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Webxtract</th>
+              <td data-engine="English" style="grid-column: auto; --score: 86.97%"><span class="score-value">86.97%</span></td>
+              <td data-engine="Chinese" style="grid-column: auto; --score: 84.21%"><span class="score-value">84.21%</span></td>
+              <td data-engine="Overall" class="best-score" style="grid-column: auto; --score: 86.15%"><span class="score-value">86.15%</span></td>
+            </tr>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Readability</th>
+              <td data-engine="English" style="grid-column: auto; --score: 86.62%"><span class="score-value">86.62%</span></td>
+              <td data-engine="Chinese" class="best-score" style="grid-column: auto; --score: 84.46%"><span class="score-value">84.46%</span></td>
+              <td data-engine="Overall" style="grid-column: auto; --score: 85.98%"><span class="score-value">85.98%</span></td>
+            </tr>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Trafilatura</th>
+              <td data-engine="English" class="best-score" style="grid-column: auto; --score: 87.09%"><span class="score-value">87.09%</span></td>
+              <td data-engine="Chinese" style="grid-column: auto; --score: 80.71%"><span class="score-value">80.71%</span></td>
+              <td data-engine="Overall" style="grid-column: auto; --score: 85.20%"><span class="score-value">85.20%</span></td>
+            </tr>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Defuddle</th>
+              <td data-engine="English" style="grid-column: auto; --score: 84.13%"><span class="score-value">84.13%</span></td>
+              <td data-engine="Chinese" style="grid-column: auto; --score: 76.03%"><span class="score-value">76.03%</span></td>
+              <td data-engine="Overall" style="grid-column: auto; --score: 81.73%"><span class="score-value">81.73%</span></td>
+            </tr>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Firecrawl HTML (Rust)</th>
+              <td data-engine="English" style="grid-column: auto; --score: 81.56%"><span class="score-value">81.56%</span></td>
+              <td data-engine="Chinese" style="grid-column: auto; --score: 77.20%"><span class="score-value">77.20%</span></td>
+              <td data-engine="Overall" style="grid-column: auto; --score: 80.27%"><span class="score-value">80.27%</span></td>
+            </tr>
+            <tr class="summary-row" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+              <th scope="row">Jev 1.13.0</th>
+              <td data-engine="English" style="grid-column: auto; --score: 76.24%"><span class="score-value">76.24%</span></td>
+              <td data-engine="Chinese" style="grid-column: auto; --score: 75.51%"><span class="score-value">75.51%</span></td>
+              <td data-engine="Overall" style="grid-column: auto; --score: 76.02%"><span class="score-value">76.02%</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="compare-note">The Jev run completed all 453 English pages and 191 of 674 Chinese pages before reaching the API token limit on one page. The Chinese results cover only that subset.</p>
+        <details class="bench-method">
+          <summary>Method and limitations</summary>
+          <p>Jev 1.13.0 selected nodes from cleaned HTML through the TypeSafe API. We scored text from those nodes against the same references as the five local extractors above, matching pages by ID. We used word overlap for English and overlapping character pairs for Chinese. These pages have body labels only.</p>
+        </details>
+      </section>
+
       <section class="gpu-chart comparison field-comparison" aria-labelledby="field-title">
         <div class="compare-head">
           <div class="score-title">
