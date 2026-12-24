@@ -76,3 +76,22 @@ test("a Han heading with a short site suffix is not repeated in Markdown", async
   assert.ok(result.markdown.startsWith(sentence));
   assert.ok(!result.markdown.includes(title));
 });
+
+test("a long chapter keeps short transitions, code and its final paragraphs outside article tags", async () => {
+  const chapter = Array.from({ length: 900 }, (_, i) =>
+    (i % 50 === 0 ? `<h2>Section ${i}</h2><pre>code(${i})</pre>` : "") +
+    `<p>第${i}段，${sentence}${sentence}</p>`
+  ).join("");
+  const html = `<body><div><h1>流域水文调查报告</h1>${chapter}
+    <p class="promotion">Subscribe for alerts</p></div>
+    <footer><p>Contact the publisher</p></footer></body>`;
+  const simple = await extract(html);
+  const rich = await extract(html, { formats: ["markdown"] });
+  for (const text of [simple.bodyText, rich.markdown]) {
+    assert.equal(text.match(/第\d+段/g).length, 900);
+    assert.match(text, /Section 850[\s\S]*code\(850\)[\s\S]*第899段/);
+    assert.doesNotMatch(text, /Subscribe|Contact the publisher/);
+  }
+  assert.deepEqual(simple.bodyBlockIds, rich.bodyBlockIds);
+  assert.deepEqual(simple.bodyBlockIds, [...new Set(simple.bodyBlockIds)].sort((a, b) => a - b));
+});

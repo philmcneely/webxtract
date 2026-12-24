@@ -254,7 +254,14 @@ function selection(f, selected, notes, clip) {
       bounds: new Set(),
     };
   }
-  const main = landmark || f.root.find("body") || f.root;
+  // Multiple main landmarks can split the masthead and the story.
+  // Do not restrict the span to a date or heading in the first one.
+  let main = landmark || f.root.find("body") || f.root;
+  if (main.tag === "main" && f.root.findAll("main").length > 1) {
+    const lead = selected.find(i => prose(f.blocks[i]) && f.blocks[i].wordCount >= 15);
+    if (lead != null)
+      main = f.blocks[lead].element.ancestors().find(n => n.tag === "main") || main;
+  }
   const members = selected.filter((i) => {
     const n = f.blocks[i].element;
     return main.nodeId <= n.nodeId && n.nodeId <= main.stop;
@@ -262,16 +269,18 @@ function selection(f, selected, notes, clip) {
   const picked = (members.length ? members : selected).map((i) => f.blocks[i]);
   return spanRange(main, f.root.order, f.root, f.blocks, notes, picked, clip);
 }
-// Use local block predictions when the page model is unsure.
-// Do not pool unrelated cards, menus, bylines or hidden content.
-function prose(b) {
+function contentBlock(b) {
   const c = b.context;
-  return b.tag === "p" && !b.bio && !c.isHidden && !c.inAside &&
+  return !b.bio && !c.isHidden && !c.inAside &&
     !c.chromeClassFlags.size && !c.extractionClassFlags.has("byline") &&
     !c.inNav && !c.inHeader && !c.inFooter && !c.inForm && !c.inButton &&
     b.linkWordCount * 4 < b.wordCount;
 }
 
+const prose = b => b.tag === "p" && contentBlock(b);
+
+// Use local block predictions when the page model is unsure.
+// Do not pool unrelated cards, menus, bylines or hidden content.
 function pageScore(f, scores) {
   const page = forests.page(f.doc);
   if (page >= 0.5 || page < 0.25) return page;
@@ -296,6 +305,53 @@ function pageScore(f, scores) {
   return page;
 }
 
+// A position prior can fade partway through a chapter. Require sustained
+// evidence on both sides of the cutoff, under the same immediate parent.
+// Never pool a page's separate cards, replies or sidebar paragraphs.
+function continueSection(blocks, selected, scores) {
+  if (selected.length < 3) return selected;
+  const sections = new Map();
+  for (let i = selected[0]; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (!prose(b)) continue;
+    const parent = b.element.parent;
+    let run = sections.get(parent);
+    if (!run) {
+      if (scores[i] < 0.5) continue;
+      run = { first: i, style: cls(b.element), hits: 0, words: 0, gaps: 0, missing: 0 };
+      sections.set(parent, run);
+    }
+    if (cls(b.element) !== run.style) continue;
+    if (scores[i] >= 0.5) {
+      run.hits++;
+      run.words += b.wordCount;
+    } else if (run.hits >= 3 && run.words >= 80) {
+      run.gaps++;
+      run.missing += b.wordCount;
+      run.end = i;
+    }
+  }
+  for (const [parent, run] of sections) {
+    if (run.gaps < 3 || run.missing < 80) sections.delete(parent);
+  }
+  if (!sections.size) return selected;
+  const result = [];
+  let j = 0;
+  for (let i = selected[0]; i < blocks.length; i++) {
+    if (i === selected[j]) {
+      result.push(selected[j++]);
+      continue;
+    }
+    const b = blocks[i], p = b.element.parent;
+    const run = sections.get(b.tag === "li" ? p.parent : p);
+    if (!run || i <= run.first || i > run.end) continue;
+    if (!contentBlock(b)) continue;
+    if (b.tag === "p" ? cls(b.element) === run.style : /^(h[2-6]|pre|li|blockquote)$/.test(b.tag))
+      result.push(i);
+  }
+  return result;
+}
+
 function restoreProse(f, selected, scores) {
   // Only expand an article span with corroborating evidence. A description
   // alone is not enough: it must appear as visible prose before the body.
@@ -318,21 +374,6 @@ function restoreProse(f, selected, scores) {
       )
   )
     selected.unshift(first - 1);
-  // At extreme document lengths positional features can cut a continuous
-  // section in half. Continue only an uninterrupted run of sibling prose
-  // in an article, stopping at the first change in structure or density.
-  const last = selected.at(-1), tail = f.blocks[last];
-  if (tail.context.inArticle && tail.tag === "p" && selected.at(-3) === last - 2 &&
-      f.blocks[last - 2].element.parent === tail.element.parent &&
-      f.blocks[last - 1].element.parent === tail.element.parent) {
-    for (let i = last + 1; i < f.blocks.length; i++) {
-      const b = f.blocks[i];
-      if (!prose(b) || b.element.parent !== tail.element.parent ||
-          cls(b.element) !== cls(tail.element) || b.linkCount ||
-          b.wordCount < 15 || !/[。！？]$/.test(b.text)) break;
-      selected.push(i);
-    }
-  }
   // Bridge short gaps only between strong anchors in the same section.
   // Every intervening paragraph must independently clear the safety checks.
   for (let j = selected.length - 1; j > 0; j--) {
@@ -390,8 +431,16 @@ export async function extract(html, options = {}) {
   if (enabled)
     for (let i = 0; i < scores.length; i++)
       if (scores[i] >= 0.5) selected.push(i);
+  // A short UI label can outrank a single unwrapped post. Require a
+  // unique substantial low-link block inside an explicit article.
+  if (isArticle && selected.length <= 1 && (f.blocks[selected[0]]?.wordCount || 0) < 5) {
+    const posts = f.blocks.filter((b, i) => b.context.inArticle &&
+      /^(div|p)$/.test(b.tag) && contentBlock(b) && b.wordCount >= 80 && scores[i] >= 0.35);
+    if (posts.length === 1) selected = [posts[0].blockId];
+  }
   const clip = isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
   if (isArticle && selected.length) {
+    selected = continueSection(f.blocks, selected, scores);
     restoreProse(f, selected, scores);
     if (clip && selected.length > 1)
       selected = articleEdges(f.blocks, selected, scores);

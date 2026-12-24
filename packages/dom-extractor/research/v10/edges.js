@@ -1,8 +1,65 @@
 import { hasTableSemantics } from "../../src/html-tree.js";
 
+// Trim a weak tail only when a substantial section ends at a distinct
+// boundary. Links alone can also be an internal menu between chapters.
+function trimDetached(blocks, selected, scores) {
+  let parent, count = 0, words = 0, edge;
+  for (let j = 0; j < selected.length; j++) {
+    const b = blocks[selected[j]];
+    if (!/^(p|div)$/.test(b.tag) || b.linkWordCount * 4 >= b.wordCount ||
+        b.context.chromeClassFlags.size || b.context.isHidden) continue;
+    if (parent !== b.element.parent) {
+      parent = b.element.parent;
+      count = words = 0;
+    }
+    count++;
+    words += b.wordCount;
+    if (words >= 80 && (count >= 3 || (b.tag === "div" && b.wordCount >= 80)))
+      edge = j;
+  }
+  if (edge == null || edge + 1 === selected.length) return selected;
+  const owner = blocks[selected[edge]].element.parent;
+  for (let j = edge + 1; j < selected.length; j++) {
+    const i = selected[j], b = blocks[i], n = b.element;
+    if (b.context.inArticle || (owner.nodeId <= n.nodeId && n.nodeId <= owner.stop))
+      continue;
+    // Count only the gap directly before this block.
+    let links = 0, footer = false;
+    for (let k = selected[j - 1] + 1; k < i; k++) {
+      const gap = blocks[k];
+      footer ||= gap.context.inFooter || gap.context.chromeClassFlags.has("footer");
+      // Do not combine unrelated links across a block of real content.
+      // Rich output can preserve figures and tables even without a vote.
+      if (gap.wordCount - gap.linkWordCount >= 15) links = 0;
+      else if (gap.linkCount && gap.linkWordCount === gap.wordCount) links++;
+    }
+    // Malformed pages can append raw data directly after the page footer.
+    if (footer && /^(body|html)$/.test(n.parent?.tag) && b.tag === "#inline")
+      return selected.slice(0, j);
+    const separateList = links && b.tag === "li" && blocks[i - 1].tag === "li" &&
+      n.parent !== blocks[i - 1].element.parent;
+    if (!separateList && !(scores[i] < 0.85 && (footer || links >= 2))) continue;
+
+    // Preserve later sections, including tables, quotes and discussions.
+    let paragraphs = 0;
+    for (let t = j; t < selected.length; t++) {
+      const k = selected[t], q = blocks[k];
+      if (q.context.inArticle || /^(h[1-6]|blockquote|pre|table)$/.test(q.tag))
+        return selected;
+      if (/^(p|div)$/.test(q.tag) && q.wordCount - q.linkWordCount >= 15) {
+        paragraphs++;
+        if (paragraphs > 1 || scores[k] >= 0.85) return selected;
+      }
+    }
+    return selected.slice(0, j);
+  }
+  return selected;
+}
+
 // Only trim consecutive peripheral blocks at the two ends of the selection.
 // Never split an article at an internal menu or a gap between sections.
 export function articleEdges(blocks, selected, scores) {
+  selected = trimDetached(blocks, selected, scores);
   let first, last, words = 0;
   for (const i of selected) {
     const b = blocks[i];
