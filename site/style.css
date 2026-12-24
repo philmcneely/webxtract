@@ -759,7 +759,7 @@ button, input {
 #demo .wx-body figcaption { font-size: .85em; color: var(--quiet); }
 #demo .wx-body code { font-size: .85em; background: var(--paper-raised); padding: .1em .25em; }
 #demo .wx-body pre { background: var(--paper-raised); padding: 1em; font-size: 13px; overflow: auto; }
-#demo .wx-body pre code { font: inherit; padding: 0; }
+#demo .wx-body pre code { font: inherit; padding: 0; background: transparent; }
 #demo .wx-body table { display: block; overflow: auto; border-collapse: collapse; font-size: .88em; overflow-wrap: normal; }
 #demo .wx-body :is(th, td) { padding: .4em .55em; border: 1px solid var(--rule); }
 #demo .wx-body th, #demo .wx-body table:not(:has(th)) tr:first-child td { background: var(--paper-raised); font-weight: 600; }

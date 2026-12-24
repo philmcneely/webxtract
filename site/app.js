@@ -404,13 +404,13 @@ function itemTargets(article) {
       src && URL.canParse(src, output.url) && image(new URL(src, output.url).href)));
   }
   if (article.embeds?.length) {
-    const players = [...body.querySelectorAll("a[href]")].filter(a => a.textContent.trim() === "▶");
-    const player = matchItems(players, a => a.href);
+    // Rendered embed labels vary by provider. Match the resolved URL instead.
+    const player = matchItems(body.querySelectorAll("a[href]"), a => a.href);
     targets.set("embeds", article.embeds.map(({ src }) => {
       if (!URL.canParse(src, output.url)) return;
       const url = new URL(src, output.url);
       const link = player(url.href);
-      if (link) link.textContent = "▶ " + url.hostname.replace(/^www\./, "") + url.pathname + url.search;
+      if (link?.textContent.trim() === "▶") link.textContent = "▶ " + url.hostname.replace(/^www\./, "") + url.pathname + url.search;
       return link;
     }));
   }
@@ -863,6 +863,9 @@ reader.addEventListener("scroll", syncScroll);
 // panes independently positioned until the reader starts scrolling.
 function revealExample(view, focus) {
   if (!focus) return;
+  const markdownBlock = focus === "blockquote" || focus === "pre";
+  // Open focused Markdown examples at the block even when YAML is enabled.
+  if (view === "markdown" && frontmatter.checked && !markdownBlock) return;
   if (view === "json") {
     const key = focus === "img" ? "images" : focus;
     if (Object.hasOwn(itemNames, key)) jumpToField(key);
@@ -880,7 +883,7 @@ function revealExample(view, focus) {
     pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - exampleInset;
     mirrored.set(pane, pane.scrollTop);
   }
-  if (focus === "blockquote" || focus === "table") showField(anchor, target);
+  if (markdownBlock || focus === "table") showField(anchor, target);
 }
 
 function renderView(view) {
@@ -938,10 +941,7 @@ function renderView(view) {
     sourcePane.scrollTop = 0;
   }
   result.hidden = false;
-  // The Blockquotes example opens at the first quote even with YAML enabled.
-  if (view !== "markdown" || !frontmatter.checked || output.focus === "blockquote") {
-    revealExample(view, output.focus);
-  }
+  revealExample(view, output.focus);
 }
 
 for (const button of views) {
