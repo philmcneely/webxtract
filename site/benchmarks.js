@@ -152,16 +152,22 @@ function renderFields(mode) {
   }).join("");
 }
 
-const heading = label => `<tr><th scope="col">${label}</th>${engines.map(name =>
+const jevF1 = new Map([
+  ["WebMainBench · English", 0.7624],
+  ["WebMainBench · Chinese", 0.7551],
+]);
+
+const heading = (label, columns = engines) => `<tr><th scope="col">${label}</th>${columns.map(name =>
   `<th scope="col" data-engine="${name}">${name}</th>`).join("")}</tr>`;
 
-table.tHead.innerHTML = heading("Dataset");
+table.tHead.innerHTML = heading("Dataset", [...engines, "Jev"]);
 fieldTable.tHead.innerHTML = heading("Field");
 
 function renderComparison(mode) {
   const key = section.querySelector('[name="bench-metric"]:checked').value;
   const output = mode === "simple" ? "Plain text" : "Rendered Markdown text";
-  description.textContent = output + " · " + metrics[key][1];
+  description.textContent = output + " · " + metrics[key][1] +
+    (key === "f1" ? " Jev uses plain text on 453 English and 191 Chinese pages." : "");
   table.setAttribute("aria-label", output + ", " + metrics[key][0]);
   // Share a scale across datasets, using the slowest time or 100% F1.
   const max = isTime(key) ? Math.max(...datasets.flatMap(d => engines.map(e => d[mode][e][key]))) : 1;
@@ -175,6 +181,10 @@ function renderComparison(mode) {
       return `<td data-engine="${name}" class="${winner ? "best-score" : ""}"
         style="--score:${value / max * 100}%" aria-label="${name}, ${amount}${winner ? ", best in row" : ""}"><span class="score-value">${amount}</span></td>`;
     });
+    const jev = key === "f1" ? jevF1.get(dataset.name) : undefined;
+    cells.push(jev === undefined
+      ? '<td data-engine="Jev" class="unscored">N/A</td>'
+      : `<td data-engine="Jev" style="--score:${jev * 100}%"><span class="score-value">${format(key, jev)}</span></td>`);
     return `<tr class="summary-row"><th scope="row">${datasetLink(dataset.name)} <small>${count(dataset.pages)} pages</small></th>${cells.join("")}</tr>`;
   }).join("");
 }
