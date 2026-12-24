@@ -67,7 +67,7 @@ test("preorder ranges match explicit subtree traversal after implied closes", ()
 });
 
 test("date filters keep numeric, named, short and CJK dates", () => {
-  for (const text of ["2023-07-12", "12.07.2023", "July 12, 2023", "12 de julio de 2023", "le 12/07/23", "2023年7月12日"]) {
+  for (const text of ["2023-07-12", "2023-07-12-17:00:00", "12.07.2023", "July 12, 2023", "12 de julio de 2023", "le 12/07/23", "2023年7月12日"]) {
     assert.equal(parseDateString(text)?.iso, "2023-07-12", text);
   }
 });

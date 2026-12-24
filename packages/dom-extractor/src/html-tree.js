@@ -68,10 +68,22 @@ const HEAD_SET = new Set(["head"]);
 const NO_SPACE_BEFORE = ",.;:!?)]}";
 const NO_SPACE_AFTER = "([{";
 
+const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/;
+function needsInlineSpace(prevCh, nextCh) {
+  return (
+    !NO_SPACE_BEFORE.includes(nextCh) &&
+    !NO_SPACE_AFTER.includes(prevCh) &&
+    !CJK_RE.test(prevCh) &&
+    !CJK_RE.test(nextCh)
+  );
+}
+
 const WS_RE = /\s+/g;
 const CAMEL_1_RE = /([A-Z]+)([A-Z][a-z])/g;
 const CAMEL_2_RE = /([a-z0-9])([A-Z])/g;
 const NON_ALNUM_RE = /[^a-zA-Z0-9]+/g;
+const DISPLAY_NONE_RE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important)?\s*(?:;|$)/i;
+const VISIBILITY_HIDDEN_RE = /(?:^|;)\s*visibility\s*:\s*hidden\s*(?:!important)?\s*(?:;|$)/i;
 const HIDDEN_STYLE_RE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important)?\s*(?:;|$)/i;
 const SR_ONLY_CLASS_RE =
   /(?:^|\s)(?:sr[-_]?only|visually[-_]?hidden|screen[-_]?reader[-_]?(?:text|only)|a11y[-_]?hidden|u-visually-hidden|offscreen)(?=\s|$)/i;
@@ -110,15 +122,22 @@ const EXTRACTION_RULES = [
 const EMPTY_SET = new Set();
 
 // Count transitions into words without materializing a string per token.
-function wordCount(s) {
-  let total = 0, inWord = false;
+export function wordCount(s) {
+  // Approximate words in unsegmented Han prose without a dictionary.
+  // Apply the same units to link density and surrounding text.
+  let total = 0, inWord = false, han = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
+    if (c >= 0x3400 && c <= 0x9fff) {
+      han++;
+      inWord = false;
+      continue;
+    }
     const space = c === 32 || (c >= 9 && c <= 13) || (c >= 160 && /\s/.test(s[i]));
     if (!inWord && !space) total++;
     inWord = !space;
   }
-  return total;
+  return total + Math.ceil(han / 2);
 }
 
 function collapseSpaces(s) {
@@ -361,7 +380,7 @@ function joinSpacedChunks(chunks) {
     } else {
       const firstCh = collapsed[0];
       const lastCh = prev[prev.length - 1];
-      if (NO_SPACE_BEFORE.includes(firstCh) || NO_SPACE_AFTER.includes(lastCh)) {
+      if (!needsInlineSpace(lastCh, firstCh)) {
         out.push(collapsed);
       } else {
         out.push(" ");
@@ -689,7 +708,7 @@ export class V2Node {
       if (afterElement) {
         const firstCh = collapsed[0];
         const lastCh = prev[prev.length - 1];
-        if (!NO_SPACE_BEFORE.includes(firstCh) && !NO_SPACE_AFTER.includes(lastCh)) {
+        if (needsInlineSpace(lastCh, firstCh)) {
           parts.push(" ");
         }
       }
@@ -786,7 +805,7 @@ export class V2Node {
             if (!last.endsWith(" ") && !last.endsWith("\n")) {
               const ft = firstVisibleChar(child);
               if (ft !== null) {
-                if (!NO_SPACE_BEFORE.includes(ft) && !NO_SPACE_AFTER.includes(last[last.length - 1])) {
+                if (needsInlineSpace(last[last.length - 1], ft)) {
                   parts.push(" ");
                 }
               }
@@ -811,11 +830,72 @@ export class V2Node {
   }
 }
 
+function hasOwnHiding(node) {
+  const a = node.attrs;
+  if ("hidden" in a) return true;
+  if ((a["aria-hidden"] || "").trim().toLowerCase() === "true") return true;
+  if (a.style && HIDDEN_STYLE_RE.test(a.style)) return true;
+  return false;
+}
+
+function visibleTextLength(node) {
+  let total = 0;
+  const walk = (n) => {
+    for (const ch of n.children) {
+      if (typeof ch === "string") {
+        const s = ch.trim();
+        if (s) total += s.length;
+      } else if (!NON_VISIBLE_TAGS.has(ch.tag) && !ch.context.isHidden) {
+        walk(ch);
+      }
+    }
+  };
+  walk(node);
+  return total;
+}
+
+// A container hidden until the first paint can contain the only prose on
+// the page. Keep independent hiding directives inside it in force.
+function revealAntiFouc(root, visHidden) {
+  let best = null;
+  let bestLen = 0;
+  for (const node of visHidden) {
+    if (node.context.isSrOnly || (!node.find("p") && !node.find("section"))) continue;
+    const len = node.readableText().length;
+    if (len > bestLen) {
+      bestLen = len;
+      best = node;
+    }
+  }
+  if (!best || bestLen < 200) return;
+  const scope = root.find("body") || root;
+  const visibleLen = visibleTextLength(scope);
+  if (visibleLen * 4 >= bestLen) return;
+  best.revealed = true;
+  const mapped = new Map();
+  const unhide = (n, isRoot) => {
+    if (!isRoot && hasOwnHiding(n)) return;
+    if (n.context.isHidden) {
+      let next = mapped.get(n.context);
+      if (!next) {
+        next = { ...n.context, isHidden: false };
+        mapped.set(n.context, next);
+      }
+      n.context = next;
+    }
+    for (const ch of n.children) {
+      if (typeof ch !== "string") unhide(ch, false);
+    }
+  };
+  unhide(best, true);
+}
+
 export function parseHtml(html) {
   const root = new V2Node("#document", {}, null, 0, 0, DEFAULT_CTX);
   root.index = new Map();
   const stack = [root];
   const classCache = new Map();
+  const visHidden = [];
   let nextId = 1;
 
   const closeTagInScope = (targets, barriers) => {
@@ -848,8 +928,21 @@ export function parseHtml(html) {
         else if (tag === "body") closeTagInScope(HEAD_SET, ROOT_BARRIERS);
 
         const parent = stack[stack.length - 1];
-        const ctx = computeElementContext(tag, attribs || {}, parent.context, classCache);
-        const node = new V2Node(tag, attribs || {}, parent, parent.depth + 1, nextId++, ctx);
+        const a = attribs || {};
+        const ctx = computeElementContext(tag, a, parent.context, classCache);
+        const node = new V2Node(tag, a, parent, parent.depth + 1, nextId++, ctx);
+        if (
+          !parent.context.isHidden &&
+          ctx.isHidden &&
+          !("hidden" in a) &&
+          (a["aria-hidden"] || "").trim().toLowerCase() !== "true" &&
+          a.style &&
+          VISIBILITY_HIDDEN_RE.test(a.style) &&
+          !DISPLAY_NONE_RE.test(a.style) &&
+          !/^(?:tabpanel|dialog|menu|tooltip)$/.test((a.role || "").trim().toLowerCase())
+        ) {
+          visHidden.push(node);
+        }
         parent.children.push(node);
         root.order.push(node);
         if (indexTags.has(tag)) {
@@ -871,7 +964,8 @@ export function parseHtml(html) {
       onclosetag(name, isImplied) {
         if (isImplied) return;
         const tag = name;
-        if (VOID_ELEMENTS.has(tag)) return;
+        // Trailing markup after a stray root close still belongs to the body.
+        if (VOID_ELEMENTS.has(tag) || tag === "body" || tag === "html") return;
         const isRootOrTable = ENDTAG_BARRIERS.has(tag) || TABLE_STRUCTURE_TAGS.has(tag);
         for (let i = stack.length - 1; i >= 1; i -= 1) {
           const curTag = stack[i].tag;
@@ -895,6 +989,7 @@ export function parseHtml(html) {
     const node = root.order[i];
     if (node.stop > node.parent.stop) node.parent.stop = node.stop;
   }
+  if (visHidden.length > 0) revealAntiFouc(root, visHidden);
   return root;
 }
 
@@ -924,7 +1019,7 @@ function countLinksInItems(items, inLinkAncestor, totalWords) {
       linkCount += 1;
       if (!insideA) {
         const t = n.spacedText();
-        if (t) linkWordCount += pySplitWS(t).length;
+        if (t) linkWordCount += wordCount(t);
       }
       for (const ch of n.children) {
         if (typeof ch !== "string") walk(ch, true);
@@ -1035,7 +1130,7 @@ function formatInlineRun(items) {
         if (!prev.endsWith(" ") && !prev.endsWith("\n")) {
           const firstCh = sub[0];
           const lastCh = prev[prev.length - 1];
-          if (!NO_SPACE_BEFORE.includes(firstCh) && !NO_SPACE_AFTER.includes(lastCh)) {
+          if (needsInlineSpace(lastCh, firstCh)) {
             parts.push(" ");
           }
         }
@@ -1192,7 +1287,7 @@ export function extractBlocks(root, datelines) {
     const tag = node.tag;
     if (tag === "td" && proseRows.has(node.parent)) {
       // Ignore link-only navigation cells next to the essay.
-      const words = pySplitWS(node.spacedText()).length;
+      const words = wordCount(node.spacedText());
       if (words && countLinksInItems([node], false, words).linkWordCount >= words) return;
       prose = true;
     }
@@ -1239,13 +1334,15 @@ export function extractBlocks(root, datelines) {
   if (blocks.some(b => b.tag === "table")) {
     const total = blocks.reduce((sum, b) => sum + b.wordCount, 0);
     const candidate = blocks.find(b => b.tag === "table" && b.wordCount * 2 > total);
-    if (candidate?.linkCount && candidate.linkWordCount * 2 < candidate.wordCount) {
+    if (candidate && (candidate.linkCount || /[\u3400-\u9fff]/.test(candidate.text)) &&
+        candidate.linkWordCount * 2 < candidate.wordCount) {
       const table = candidate.element;
       const column = proseColumn(table);
       if (column) {
         // Open only the ancestor tables, leaving sibling data grids atomic.
         for (let n = column; n !== table.parent; n = n.parent)
           if (n.tag === "table") layoutTables.add(n.nodeId);
+        table.proseLayout = true;
         const tail = blocks.splice(candidate.blockId);
         walk(table);
         for (let i = 1; i < tail.length; i++) {

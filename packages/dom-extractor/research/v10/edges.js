@@ -49,3 +49,89 @@ export function articleEdges(blocks, selected, scores) {
   while (selected[hi] > last && peripheral(selected[hi], last)) hi--;
   return lo || hi + 1 < selected.length ? selected.slice(lo, hi + 1) : selected;
 }
+
+// Cached on this parse's nodes only. Never rebuild an entire shared
+// section for each of its paragraphs, even on very long documents.
+function auxiliary(n) {
+  if (!n || /^(body|main|article)$/.test(n.tag)) return false;
+  if (n.auxiliary !== undefined) return n.auxiliary;
+  const a = n.attrs;
+  const label = (a["aria-label"] || "") + " " + (a["data-testid"] || "");
+  if (/\b(?:newsletter|subscription|disclaimer|related[-_ ]?(?:posts?|articles?|stories)|advertisement)\b/i.test(label))
+    return n.auxiliary = true;
+
+  if (n.stop - n.nodeId < 20) {
+    const callToAction = /\b(?:newsletter|subscribe)\b/i;
+    const promo = /(?:^|[-_ ])(?:pitch|upsell|signup|subscribe)(?:[-_ ]|$)/i.test(
+      (a.class || "") + " " + (a.id || ""),
+    );
+    if (promo || (n.tag === "section" && n.children.some(q =>
+      /^h[2-4]$/.test(q.tag) && callToAction.test(q.readableText())))) {
+      const value = n.readableText();
+      if (value.length < 360 && callToAction.test(value)) return n.auxiliary = true;
+    }
+  }
+  return n.auxiliary = auxiliary(n.parent);
+}
+
+export function articleContent(f, selected, title) {
+  // A short article inside a much longer main can be an embedded card.
+  // Only let selected paragraphs in the same main outweigh the landmark.
+  const articles = f.root.findAll("article");
+  const card = articles.length === 1 ? articles[0] : null;
+  const main = card && card.ancestors().find(n => n.tag === "main");
+  const inside = (node, n) => node.nodeId <= n.nodeId && n.nodeId <= node.stop;
+  if (main && !card.find("h1")) {
+    let inner = 0, outer = 0;
+    for (const i of selected) {
+      const b = f.blocks[i];
+      if (inside(card, b.element)) inner += b.text.length;
+      else if (b.tag === "p" && inside(main, b.element) &&
+          b.element.nodeId < card.nodeId && !b.context.chromeClassFlags.size &&
+          !b.isHidden && b.linkWordCount * 4 < b.wordCount)
+        outer += b.text.length;
+    }
+    if (outer > Math.max(3 * inner, 300)) card.auxiliary = true;
+  }
+
+  const keep = [];
+  for (let j = 0; j < selected.length; j++) {
+    const i = selected[j], b = f.blocks[i], n = b.element, t = b.text;
+    // A labeled summary sometimes repeats the lead verbatim. Keep
+    // unique introductions and repeated passages in the article itself.
+    if (j < 3 && b.tag === "div" && t.length < 500) {
+      const summary = /^(?:summary|abstract|简介|摘要)\s*[:：]\s*(.{30,})/i.exec(t);
+      const next = f.blocks[selected[j + 1]];
+      if (summary && next?.tag === "p" && next.text.includes(summary[1])) {
+        n.auxiliary = true;
+        continue;
+      }
+    }
+    if (
+      b.context.inButton || n.attrs.id === "publish_time" || (card?.auxiliary && inside(card, n)) || auxiliary(n) ||
+      /^\[adinserter\b[^\]]*\]$/i.test(t) ||
+      /^(?:打印本页|关闭窗口)(?:\s+(?:打印本页|关闭窗口))*$/.test(t) ||
+      (b.tag === "p" && b.linkCount === 1 && b.linkWordCount >= b.wordCount - 2 &&
+        /^(?:related|read (?:more|next)|see also):/i.test(t)) ||
+      (!keep.length && b.tag === "li" && (t === title ||
+        (t.length < 100 && /^(?:发布时间|发布日期|发文日期|信息来源)\s*[：:]/.test(t))))
+    ) continue;
+    keep.push(i);
+  }
+  // A closing credit or disclaimer can be followed by other short notices.
+  // Stop at sustained prose and never cut off a later section of the story.
+  if (!keep.length) return selected;
+  let end = keep.length, words = 0;
+  for (let j = keep.length - 1; j > 0; j--) {
+    const b = f.blocks[keep[j]];
+    if (/^(?:[（(]?责任编辑[：:\s]|责编[：:\s]|【?免责声明[】：:]|(?:热门|相关)推荐$)/.test(b.text) ||
+        (b.tag === "p" && /copyright/i.test(b.element.parent?.attrs.class) &&
+          /版权|著作权|copyright|©/i.test(b.text))) {
+      end = j;
+    } else if (b.tag === "p" && b.linkWordCount * 4 < b.wordCount) {
+      words += b.wordCount;
+      if (words >= 40) break;
+    }
+  }
+  return end === keep.length ? keep : keep.slice(0, end);
+}

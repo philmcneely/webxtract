@@ -104,3 +104,24 @@ To reproduce the optional paired confidence intervals, install NumPy in the virt
 TZ=UTC node "$b/score.mjs" locked.jsonl results groups.json > summary.json
 python3 "$b/intervals.py" groups.json
 ```
+
+## Chinese article benchmark
+
+Run from `packages/dom-extractor` after installing the development dependencies.
+Use [the Chinese news corpus](https://github.com/wwwxmu/Dataset-for-web-main-content-extraction/tree/3ee3b06afbf0ccccf02114fcc1ce84651fe4425e)
+at the linked revision. The benchmark reads the raw HTML and manually labeled bodies locally.
+It skips empty labels, forbidden responses and duplicate HTML, leaving 1,024 pages from ten publishers.
+
+```sh
+node research/v10/bench/chinese.mjs /path/to/corpus
+# Optional comparison tools, installed only in the benchmark directory
+npm install --prefix research/v10/bench --no-save --package-lock=false --ignore-scripts @mozilla/readability@0.6.0 linkedom@0.18.15 turndown@7.2.5 defuddle@0.19.13
+node research/v10/bench/chinese.mjs /path/to/corpus readability
+node research/v10/bench/chinese.mjs /path/to/corpus defuddle
+```
+
+A pass requires multiset F1 of at least 0.90 on normalized character bigrams.
+The Markdown score measures rendered text coverage. It cannot assess heading levels, links,
+images or formatting fidelity. The timer includes HTML parsing and requested output conversion
+after 32 warmups. File reads, Markdown rendering for scoring, and scoring itself are excluded.
+Use this corpus for regression testing. Its examples informed development and are concentrated in financial news.

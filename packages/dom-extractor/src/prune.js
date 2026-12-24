@@ -4,6 +4,10 @@ import { restoreSections } from "./stream.js";
 // outside those sections. Give malformed input back to the ordinary parser.
 export function trimPage(s, preserve = false) {
   let pairs;
+  let scriptDate = "";
+  // Restrict script fallbacks to a marked article and a publication widget.
+  const hasWechatMeta = s.includes("rich_media_content") &&
+    /\bid=["']publish_time["']/.test(s);
   const re =
     /<(?:!--|(\/?)(script|style|svg|nav|footer|noscript|form|aside)\b(?:[^>"'<]|"[^"]*"|'[^']*')*>)/gi;
   let out = "",
@@ -22,16 +26,27 @@ export function trimPage(s, preserve = false) {
       const match = close.exec(s);
       if (!match) return s;
       const j = match.index;
-      if (pairs !== null && t === "script" && !tag && !/ld\+json/i.test(m[0])) {
-        // The first call can follow the inline definition of the helper.
-        const tail = s.slice(Math.max(re.lastIndex, j - 128), j);
-        const call = tail.includes("$R") &&
-          /(?:^|;)\$R(?:C\("(B:\w+)","(S:\w+)"|S\("(S:\w+)","(P:\w+)")\);?\s*$/.exec(tail);
-        if (call) {
-          pairs ??= new Map();
-          pairs.set(call[2] || call[3], call[1] || call[4]);
-          // Bound the second parsing pass and recursion on large app shells.
-          if (pairs.size > 64) pairs = null;
+      if (t === "script" && !tag && !/ld\+json/i.test(m[0])) {
+        if (pairs !== null) {
+          // The first call can follow the inline definition of the helper.
+          const tail = s.slice(Math.max(re.lastIndex, j - 128), j);
+          const call = tail.includes("$R") &&
+            /(?:^|;)\$R(?:C\("(B:\w+)","(S:\w+)"|S\("(S:\w+)","(P:\w+)")\);?\s*$/.exec(tail);
+          if (call) {
+            pairs ??= new Map();
+            pairs.set(call[2] || call[3], call[1] || call[4]);
+            // Bound the second parsing pass and recursion on large app shells.
+            if (pairs.size > 64) pairs = null;
+          }
+        }
+        if (hasWechatMeta && !scriptDate && j > re.lastIndex) {
+          const body = s.slice(re.lastIndex, j);
+          if (body.includes("create_time") || body.includes("ct")) {
+            const dm =
+              /\bcreate_time\s*:\s*['"](\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}(?::\d{2})?)?)['"]/.exec(body) ||
+              /\bvar\s+ct\s*=\s*["'](\d{10})["']/.exec(body);
+            if (dm) scriptDate = dm[1];
+          }
         }
       }
       re.lastIndex = close.lastIndex;
@@ -69,6 +84,7 @@ export function trimPage(s, preserve = false) {
     }
   }
   if (tag) return s;
-  const page = out + s.slice(pos);
+  let page = out + s.slice(pos);
+  if (scriptDate) page += `<meta name="pubdate" content="${scriptDate}">`;
   return pairs ? restoreSections(page, pairs) : page;
 }

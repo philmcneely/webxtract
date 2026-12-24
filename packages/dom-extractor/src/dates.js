@@ -41,7 +41,7 @@ const WEEKDAY_OPT =
   "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\\.?\\s*,?\\s+)?";
 
 const ISO_DATETIME_RE =
-  /(?<![\p{L}\p{N}_./-])(?<y>199\d|20[0-3]\d)-(?<m>\d{1,2})-(?<d>\d{1,2})(?:[T\s]+(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC))?))(?![\p{L}\p{N}_/-])/giu;
+  /(?<![\p{L}\p{N}_./-])(?<y>199\d|20[0-3]\d)-(?<m>\d{1,2})-(?<d>\d{1,2})(?:(?:[T\s]+|-(?=\d{1,2}:\d{2}))(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC))?))(?![\p{L}\p{N}_/-])/giu;
 const ISO_DATE_RE =
   /(?<![\p{L}\p{N}_./:-])(?<y>199\d|20[0-3]\d)(?<sep>[-/])(?<m>\d{1,2})\k<sep>(?<d>\d{1,2})(?!\.\d)(?![\p{L}\p{N}_/-])/gu;
 const DOT_YMD_RE =
@@ -72,10 +72,10 @@ const EPOCH_13_RE = /^\d{13}$/;
 const EPOCH_10_RE = /^\d{10}$/;
 
 const PUBLISHED_CUE_RE =
-  /\b(?:published(?:\s+on|\s+at)?|posted(?:\s+on|\s+at)?|written(?:\s+on)?|created(?:\s+on)?|date\s*:|publi[ée](?:\s+le)?|post[ée](?:\s+le)?|ver[öo]ffentlicht(?:\s+am)?|publicado(?:\s+el)?)\b/i;
+  /\b(?:published(?:\s+on|\s+at)?|posted(?:\s+on|\s+at)?|written(?:\s+on)?|created(?:\s+on)?|date\s*:|publi[ée](?:\s+le)?|post[ée](?:\s+le)?|ver[öo]ffentlicht(?:\s+am)?|publicado(?:\s+el)?)\b|发布时间|发布日期|发文日期|公布日期|印发日期|成文日期/i;
 const FRENCH_LE_BEFORE_RE = /\ble\s+$/i;
 const UPDATED_CUE_RE =
-  /\b(?:(?:last\s+)?updated(?:\s+on|\s+at)?|(?:last\s+)?modified(?:\s+on|\s+at)?|(?:last\s+)?edited(?:\s+on|\s+at)?|revised(?:\s+on)?|mis[e]?\s+[àa]\s+jour(?:\s+le)?|aktualisiert(?:\s+am)?|actualizado(?:\s+el)?)\b/i;
+  /\b(?:(?:last\s+)?updated(?:\s+on|\s+at)?|(?:last\s+)?modified(?:\s+on|\s+at)?|(?:last\s+)?edited(?:\s+on|\s+at)?|revised(?:\s+on)?|mis[e]?\s+[àa]\s+jour(?:\s+le)?|aktualisiert(?:\s+am)?|actualizado(?:\s+el)?)\b|更新时间|修改时间|最后更新/i;
 const READING_TIME_RE =
   /\b(?:\d+\s*(?:min(?:ute)?s?)\s*(?:read|to\s+read|reading)|(?:est\.?\s+)?reading\s+time|time\s+to\s+read|temps\s+de\s+lecture)\b/i;
 const PRESS_DATELINE_BEFORE_RE =
@@ -243,5 +243,10 @@ export function parseDateString(value, { allowEpoch = true } = {}) {
   // Every supported grammar requires a four-digit year or separated digits.
   if (!/\d{4}|\d[/. -]\d/.test(s)) return null;
   const mentions = extractDateMentionsFromText(s);
-  return mentions.length > 0 ? mentions[0] : null;
+  // A notice can publish a rule today that takes effect later. Exclude
+  // just the effective date, even when both dates share a dateline.
+  return mentions.find(({ start, end }) =>
+    !/(?:施行|生效)日期[：:\s]*$/.test(s.slice(0, start)) &&
+    !/^\s*起?(?:施行|生效)(?!日期)/.test(s.slice(end))
+  ) ?? null;
 }

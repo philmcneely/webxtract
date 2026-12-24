@@ -13,8 +13,12 @@ import assert from "node:assert/strict";
 
 function restore(text) {
   const root = {};
+  let point = 0;
   for (const record of text.split("\0")) {
-    const [value, ...keys] = record.split("\x01");
+    const [prefix] = /^(?:=..|\d*)/.exec(record);
+    const value = prefix[0] === "=" ? prefix.slice(1)
+      : String.fromCodePoint(point += Number(prefix) || 1);
+    const keys = record.slice(prefix.length).split(" ");
     for (const key of keys) {
       let node = root;
       for (const c of key) node = node[c] ??= {};
@@ -52,10 +56,23 @@ export async function generate(browser) {
   );
   const groups = new Map();
   for (const [name, value] of Object.entries(html5).sort()) {
-    if (!groups.has(value)) groups.set(value, [value]);
+    if (!groups.has(value)) groups.set(value, []);
     groups.get(value).push(name);
   }
-  const text = Array.from(groups.values(), (g) => g.join("\x01")).join("\0");
+  // Sort by code point so adjacent replacements need no payload. Entity
+  // names start with a letter. Two-code-point expansions use a literal pair.
+  let previous = 0;
+  const text = [...groups]
+    .sort(([a], [b]) => a.codePointAt(0) - b.codePointAt(0))
+    .map(([value, names]) => {
+      const point = value.codePointAt(0);
+      let prefix = "=" + value;
+      if (String.fromCodePoint(point) === value) {
+        prefix = point === previous + 1 ? "" : String(point - previous);
+        previous = point;
+      }
+      return prefix + names.join(" ");
+    }).join("\0");
   const tree = restore(text);
   for (const [name, value] of Object.entries(html5)) {
     let s = "";

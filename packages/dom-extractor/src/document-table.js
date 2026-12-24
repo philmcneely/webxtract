@@ -44,6 +44,7 @@ export function tableCandidate(n) {
 }
 
 export function documentTable(n, render, records) {
+  if (n.proseLayout) return;
   const native = n.tag === "table";
   if (
     native &&

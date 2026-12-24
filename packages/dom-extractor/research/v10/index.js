@@ -1,6 +1,6 @@
 import * as forests from "./forest.js";
 import { features } from "./features.js";
-import { articleEdges } from "./edges.js";
+import { articleEdges, articleContent } from "./edges.js";
 import { cls, text, norm, find, urlOf } from "../../src/document-utils.js";
 import { refineMetadata } from "./metadata.js";
 import { withFrontmatter } from "../../src/frontmatter.js";
@@ -228,7 +228,7 @@ function selection(f, selected, notes, clip) {
   const articles = f.root.findAll("article");
   const whole = documentRoot(f, articles, selected);
   if (whole) return { main: whole, bounds: new Set() };
-  const landmark = articles.length === 1 ? articles[0] : f.root.find("main");
+  const landmark = articles.length === 1 && !articles[0].auxiliary ? articles[0] : f.root.find("main");
   // A complete document needs a container. For article spans the
   // block models already provide its boundaries, so skip the root forest.
   if (!clip) {
@@ -318,6 +318,21 @@ function restoreProse(f, selected, scores) {
       )
   )
     selected.unshift(first - 1);
+  // At extreme document lengths positional features can cut a continuous
+  // section in half. Continue only an uninterrupted run of sibling prose
+  // in an article, stopping at the first change in structure or density.
+  const last = selected.at(-1), tail = f.blocks[last];
+  if (tail.context.inArticle && tail.tag === "p" && selected.at(-3) === last - 2 &&
+      f.blocks[last - 2].element.parent === tail.element.parent &&
+      f.blocks[last - 1].element.parent === tail.element.parent) {
+    for (let i = last + 1; i < f.blocks.length; i++) {
+      const b = f.blocks[i];
+      if (!prose(b) || b.element.parent !== tail.element.parent ||
+          cls(b.element) !== cls(tail.element) || b.linkCount ||
+          b.wordCount < 15 || !/[。！？]$/.test(b.text)) break;
+      selected.push(i);
+    }
+  }
   // Bridge short gaps only between strong anchors in the same section.
   // Every intervening paragraph must independently clear the safety checks.
   for (let j = selected.length - 1; j > 0; j--) {
@@ -381,6 +396,7 @@ export async function extract(html, options = {}) {
     if (clip && selected.length > 1)
       selected = articleEdges(f.blocks, selected, scores);
   }
+  if (selected.length) selected = articleContent(f, selected, title?.value);
   const result = {
     modelVersion,
     isArticle,
