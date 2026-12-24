@@ -1,3 +1,4 @@
+import { pageFeatures } from "./page.js";
 import * as forests from "./forest.js";
 import { features } from "./features.js";
 import { articleEdges, articleContent } from "./edges.js";
@@ -538,9 +539,15 @@ export async function extract(html, options = {}) {
   const fallback = page < 0.5 || !selected.length
     ? recoverProse(f, raw, page) ?? (scores !== raw ? recoverProse(f, scores, page) : null)
     : null;
-  const p = fallback?.confidence ?? page;
+  // A storefront can have a strong prose region. Keep the text and
+  // metadata available, but let the page model veto the article label.
+  // The cutoff is the lower tail of held-out article scores (train_page.py).
+  const region = fallback?.confidence ?? page;
+  const hasRegion = region >= 0.5;
+  const intent = hasRegion ? forests.intent(pageFeatures(f, raw)) : 1;
+  const p = intent < 0.047 ? intent : region;
   const isArticle = p >= 0.5;
-  const enabled = isArticle || formats.rich;
+  const enabled = hasRegion || formats.rich;
   const title = enabled && best(f.title, forests.title),
     date = enabled && best(publicationDates(f, url), forests.date);
   const names = enabled
@@ -555,7 +562,7 @@ export async function extract(html, options = {}) {
   // A positive page decision can still yield no blocks when averaging
   // incompatible predictions. In that case trust the independent passage
   // vote for visible, low-link copy, leaving rich region ranking intact.
-  if (isArticle && !selected.length) {
+  if (hasRegion && !selected.length) {
     for (let i = 0; i < f.blocks.length; i++) {
       const b = f.blocks[i];
       if (!b.isHidden && !b.context.inNav && !b.context.inFooter &&
@@ -565,7 +572,7 @@ export async function extract(html, options = {}) {
   }
   // A short UI label can outrank a single unwrapped post. Require a
   // unique substantial low-link block inside an explicit article.
-  if (isArticle && selected.length <= 1 && (f.blocks[selected[0]]?.wordCount || 0) < 5) {
+  if (hasRegion && selected.length <= 1 && (f.blocks[selected[0]]?.wordCount || 0) < 5) {
     const posts = f.blocks.filter((b, i) => b.context.inArticle &&
       /^(div|p)$/.test(b.tag) && contentBlock(b) && b.wordCount >= 80 && scores[i] >= 0.35);
     if (posts.length === 1) selected = [posts[0].blockId];
@@ -573,8 +580,8 @@ export async function extract(html, options = {}) {
   // A recovered run may cover just one part of a longer document.
   // Let the rich renderer keep ranking complete regions on these pages.
   const bounded = !fallback || (fallback.brief && (f.doc[6] <= 1 || selected.length === 1));
-  const clip = !!mass && bounded && isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
-  if (isArticle && selected.length) {
+  const clip = !!mass && bounded && hasRegion && selected.length > 0 && forests.complete(f.doc) < 0.5;
+  if (hasRegion && selected.length) {
     selected = continueSection(f.blocks, selected, scores);
     restoreProse(f, selected, scores);
     if (clip && selected.length > 1)

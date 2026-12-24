@@ -1,6 +1,6 @@
-# Webxtract v10.4 and the passage model
+# Webxtract v10.4, passage extraction and page classification
 
-The base checkpoint shipped in the JavaScript package starting with 0.0.4. This branch adds a [passage model](#passage-model) to that checkpoint. See [BENCHMARK.md](BENCHMARK.md) for the new blind comparison, compatibility results and limitations.
+The base checkpoint shipped in the JavaScript package starting with 0.0.4. This branch adds a [passage model](#passage-model) and a [page classifier](#page-classifier) to that checkpoint. See [BENCHMARK.md](BENCHMARK.md) for the new blind comparison, compatibility results and limitations.
 
 ## Base checkpoint
 
@@ -19,7 +19,7 @@ The base checkpoint shipped in the JavaScript package starting with 0.0.4. This 
 
 ## Build
 
-Run from `packages/dom-extractor` with Node 24 and Python 3. The public package and runtime.test.mjs run without the private checkpoint. To build this branch, place the private nine-head checkpoint module in `research/v10/weights.js`. Keep that source file and research outputs private. The package build copies only the specialized, compressed inference bundles into the distribution and playground.
+Run from `packages/dom-extractor` with Node 24 and Python 3. The public package and runtime.test.mjs run without the private checkpoint. To build this branch, place the private ten-head checkpoint module in `research/v10/weights.js`. Keep that source file and research outputs private. The package build copies only the specialized, compressed inference bundles into the distribution and playground.
 
 ```sh
 npm install
@@ -44,7 +44,9 @@ Use Node 24, Python 3.12, NumPy 2.3.5 and scikit-learn 1.8.0. Keep raw pages, ge
 
 Each training JSONL record has HTML in `html`, its `url`, reference `body` text and optional `title`, `author`, `date` and `source` fields. A date should be YYYY-MM-DD. The source `rss` selects publisher feed weights. Missing feed authors are unlabeled. Use `null` for confirmed absent authors in annotated Mozilla records. Supply a previous private checkpoint as `PAGE_WEIGHTS`. Use the v9 distribution as `TEACHER`, archived before rebuilding the package. The teacher is only used to generate training labels for the base model.
 
-Set `PASSAGE_TRAIN` to a separate training JSONL with `html`, reference `body` and optional `url`. To keep the base model frozen, skip the steps through `train.py` and pass the archived eight-head module as the first argument to `train_passage.py`. In that case use a fresh export file and pass `--passage-only` to `check-export.mjs`. The training scripts write to `research/v10/weights.js`, so keep an independent copy of the base module.
+Set `PASSAGE_TRAIN` to a separate training JSONL with `html`, reference `body` and optional `url`. To keep the base model frozen, skip the steps through `train.py` and pass the archived eight-head module as the first argument to `train_passage.py`. If verifying the nine-head intermediate checkpoint on its own, use a fresh export file and pass `--passage-only` to `check-export.mjs`. The training scripts write to `research/v10/weights.js`, so keep an independent copy of the base module.
+
+For page classification, set `PAGE_TRAIN` to human-labelled pages and `PAGE_SUPPORT` to auxiliary pages. Each JSONL row needs `html`, a boolean `article`, a registrable domain in `group`, optional `url` and optional positive `weight`. Reserve evaluation domains first. `AUGMENT_SEEDS` needs `body` and `article` from training publishers outside the primary folds. To retrain only the final stage, start with the nine-head module in `weights.js`, use a fresh export file and pass `--page-only` to the export check. Copy the rounded rejection threshold printed by `train_page.py` into the comparison in `index.js` before building. Never append a second page model to a ten-head checkpoint.
 
 ```sh
 d=research/v10
@@ -61,6 +63,12 @@ CHECK_EXPORT="$work/export.jsonl" OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 \
 node "$d/passages.mjs" "$PASSAGE_TRAIN" > "$work/passages.rows"
 CHECK_EXPORT="$work/export.jsonl" OMP_NUM_THREADS=3 \
   python3 "$d/train_passage.py" "$d/weights.js" "$work/passages.rows"
+python3 "$d/page_augment.py" "$AUGMENT_SEEDS" > "$work/pages.jsonl"
+node "$d/page_rows.mjs" "$PAGE_TRAIN" > "$work/page.rows"
+node "$d/page_rows.mjs" "$PAGE_SUPPORT" > "$work/support.rows"
+node "$d/page_rows.mjs" "$work/pages.jsonl" > "$work/aug.rows"
+CHECK_EXPORT="$work/export.jsonl" OMP_NUM_THREADS=2 \
+  python3 "$d/train_page.py" "$d/weights.js" "$work/page.rows" "$work/support.rows" "$work/aug.rows"
 node "$d/check-export.mjs" "$work/export.jsonl"
 node "$d/build.mjs"
 node "$d/bench/parity.mjs" --source "$d/build/node.mjs" "$d/build/browser.mjs" dev.jsonl
@@ -160,6 +168,8 @@ Compared with `4f15e21`, all 20 recovered text results improved F1 and seven cro
 
 ## Passage model
 
+The results in this section describe the earlier bundle at `81da1e3`.
+
 A long paragraph can look like an isolated fragment when menus and sidebars dominate the page. Following Readability's approach to scoring ancestors, we accumulate unlinked prose in nearby containers, discount distant ancestors and reduce the weight of link-heavy regions. The passage classifier sees how each block relates to the strongest region on its own page. It can recover substantial text the original two classifiers missed.
 
 Trafilatura's comparison of alternative extractions motivated a selective second opinion. We first score substantial, previously omitted passages. If the original selection is empty or the models disagree about enough text, we reconsider the full selection. The routing thresholds, short-story recovery and handling of layout tables and trailing navigation are handwritten. Neither competitor supplies training predictions or runs inside Webxtract. The bundle uses only the synchronous Markdown lexer, parser and renderer to make room for the new trees.
@@ -203,3 +213,53 @@ Three timed passes ran on the same shuffled 2,151 pages with 42 warmups per form
 | Simple | Passage model | 2.165 | 6.354 | 7.529 |
 | Markdown | Previous | 3.746 | 9.989 | 12.778 |
 | Markdown | Passage model | 3.857 | 10.054 | 12.914 |
+
+## Page classifier
+
+A useful product description can look just like an article paragraph. At `81da1e3`, recovering that paragraph could also promote the entire page to an article. We retained the nine existing heads and trained a final page classifier with 12 boosted trees of up to five leaves each. After prose recovery, it can reject an article label without clearing the body or metadata. It cannot promote a rejected page. Check `isArticle` when building an article-only index. The rich `extractorType` can change from `article` to `document`.
+
+The 14 features include article and commerce metadata, form controls, short price blocks, dates, tree density and block scores. They reuse the parsed DOM. The models receive no domain, dataset ID or benchmark-specific selector. The rejection threshold of 0.047 is the rounded lower 0.2% quantile of article scores from five publisher-grouped folds of the primary training data. This conservative operating point favors recall. Confidence scores combine two classifiers and should not be read as calibrated probabilities.
+
+### Training
+
+- Primary data came from the [WCXB](https://github.com/Murrough-Foley/web-content-extraction-benchmark) development split. We used 547 articles and 331 products, collections, listings and services from 764 registrable domains. We held out test domains, duplicate HTML and normalized references, then reserved roughly one fifth of remaining domains for development validation. The earlier 320-page WCXB development check now overlaps training and cannot measure generalization.
+- We added 682 weakly labelled positives from the passage training corpus (Dragnet, L3S, Readability and Scrapinghub, weight 0.35). These required a recoverable publisher group. We withheld primary validation-fold publishers from auxiliary rows during cross-validation.
+- We also generated 250 triples of storefronts, articles with prices and controls, and product descriptions sharing the articles' prose (weight 0.5). Seeds came from auxiliary publishers outside the primary folds. Of 2,310 rows, 831 were negative, including 500 synthetic examples. The remaining 1,479 were positive.
+- Development validation contained 71 negatives and 125 articles. False positives fell from 65 to 51 and both versions detected 124 articles. These results informed model selection.
+
+### Held-out checks against 81da1e3
+
+We froze the candidate before scoring two new samples. Domains and HTML were checked against the final classifier's training inputs. Publisher grouping uses the registrable domain, which can miss common ownership. Incomplete historical training records for the inherited detectors prevent a guarantee of isolation from all previous training.
+
+| Fresh sample | Measure | Previous | New |
+| --- | --- | ---: | ---: |
+| 986 product pages | False positives | 797 (80.83%) | 466 (47.26%) |
+| 826 news articles | Articles detected | 781 (94.55%) | 781 (94.55%) |
+| 826 news articles | Text mean F1 | 83.96% | 83.96% |
+| 826 news articles | Rendered Markdown mean F1 | 84.88% | 84.88% |
+
+- The [Klarna product pages](https://github.com/klarna/product-page-dataset) came from complete test HTML records in the first 256 MiB of the compressed [archive](https://huggingface.co/datasets/Charilaos780/klarna-dataset/tree/6fac6277193ac83af1237d4e7f7c6dbbc7213db2). We kept up to four per domain, using only the host as URL. The sample covers 431 domains, 637 Swedish and 349 Austrian pages. It is an archive slice, not a random sample of the web. We treated product pages as negatives and did not assign them article-body references. False positives fell on 177 domains. The absolute reduction was 33.57 points (approximate 95% interval 29.24 to 38.23 from 3,000 paired domain bootstrap draws).
+- The [NewsXLM](https://huggingface.co/datasets/ispras-crawlers/newsxlm/tree/e7b3dc65f564959869008b9968ad726ffb266638) sample used shards 6, 55, 94, 130 and 158, with 32 domains across six languages. We concatenated annotations labelled `text` and used normalized Unicode word multiset F1. Empty outputs scored zero. We excluded earlier evaluation domains for the page classifier, known training domains, duplicate HTML, URLs and normalized reference text. The two samples differ in language and page type. Pooling them into a single accuracy score would be misleading.
+- Text and Markdown bodies, titles, authors and dates matched on every fresh page. Across the existing 2,151-page body regression set, both versions scored 90.02% text and 89.89% rendered Markdown. The new classifier rejected 27 additional page labels on this mixed set without changing body scores. These pages lack article classification labels. Exact Markdown matches on the 250 Defuddle fixtures held at 236.
+- Earlier checks are separate from the blind samples. On 156 WCXB test negatives, false positives fell from 138 to 109. Products went from 27 to 13 of 27 and collections from 27 to 16 of 33. Listings barely improved (29 to 28 of 39) and services remain weak (55 to 52 of 57). Both versions detected all 255 eligible WCXB test articles and 836 of 877 earlier NewsXLM articles.
+
+To compare two builds on local labelled JSONL, use `html`, optional `url`, boolean `article`, publisher `group`, and optional reference `body` for articles. The script counts changed body and metadata outputs across both formats and scores article bodies only when a reference is present.
+
+```sh
+node research/v10/bench/page.mjs pages.jsonl previous.mjs dist/index.js
+```
+
+### Size and latency
+
+The gzip level 9 Node bundle grew from 99,003 to 99,098 bytes and the browser bundle from 99,693 to 99,781 bytes. The optional 605-byte worker brings Node to 99,703 bytes. The build shortens additional internal property names. Differential tests compared the quantized source, Node and browser across four format combinations on 320 generated inputs, 250 Defuddle fixtures and 196 validation pages.
+
+On Node 24.24.0, we shuffled the 1,812 fresh pages together, warmed up each format on 42 pages and ran three paired passes. We alternated engine order by page and pass and reversed page order on pass two. Figures are nearest-rank percentiles of per-page medians in milliseconds, including parsing and extraction. Scoring and file reads are excluded.
+
+| Format | Version | p50 | p90 | p95 |
+| --- | --- | ---: | ---: | ---: |
+| Text | 81da1e3 | 5.651 | 14.463 | 20.949 |
+| Text | Page classifier | 5.505 | 14.100 | 21.163 |
+| Markdown | 81da1e3 | 8.002 | 20.438 | 29.283 |
+| Markdown | Page classifier | 7.879 | 19.961 | 29.225 |
+
+All six paired page bootstrap intervals for the change included zero (2,000 draws, 95%). Text p95 increased 0.214 ms on the combined set. On news alone, text p95 went from 10.553 to 10.314 ms and Markdown p95 from 14.155 to 14.952 ms. The latter difference had a paired interval of −0.65 to +1.86 ms. These intervals reflect page sampling within a single run and do not capture machine-to-machine differences.

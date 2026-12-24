@@ -11,6 +11,7 @@ export interface ExtractOptions<F extends Formats = Formats> {
 
 export interface ExtractionResult {
   modelVersion: string;
+  /** Whether the page is an article. Other pages can still contain readable text. */
   isArticle: boolean;
   isArticleConfidence: number;
   title: string | null;

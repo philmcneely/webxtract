@@ -542,7 +542,7 @@ function firstVisibleChar(node) {
   return null;
 }
 
-const indexTags = new Set(["link","script","meta","article","body","title","time","main","h1","svg"]);
+const indexTags = new Set(["link","script","meta","article","body","title","time","main","h1","svg","button","select","input"]);
 export class V2Node {
   constructor(tag, attrs, parent, depth, nodeId, context) {
     this.tag = tag;

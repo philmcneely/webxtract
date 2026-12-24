@@ -10,7 +10,7 @@ from pathlib import Path
 from train import HistGradientBoostingClassifier, np, serialize
 
 
-def block_columns(data):
+def block_columns(data, heads=8):
     # Reuse the features already needed by the two block forests. In
     # particular this avoids adding regex scans in the inference hot path.
     columns = set()
@@ -24,13 +24,13 @@ def block_columns(data):
         return visit(visit(offset + 3))
 
     offset = 0
-    for head in range(8):
+    for head in range(heads):
         count = data[offset + 4]
         offset += 5
         for _ in range(count):
             offset = visit(offset)
     if offset != len(data):
-        raise ValueError("Expected the original eight-head checkpoint")
+        raise ValueError(f"Expected a checkpoint with {heads} heads")
     return sorted(columns.union(range(129, 137)))
 
 

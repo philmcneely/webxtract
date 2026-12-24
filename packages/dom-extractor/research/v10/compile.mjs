@@ -32,7 +32,7 @@ function inputs(remap) {
     for (let n = data[i++]; n > 0; n--) visit();
     all.push(fields);
   }
-  if (i !== data.length || all.length !== 9)
+  if (i !== data.length || all.length !== 10)
     throw Error("Unknown checkpoint layout");
   return remap ? data : all;
 }
@@ -53,6 +53,7 @@ export const packedWeights = inputs([
   bodySlots,
   null,
   bodySlots,
+  null,
 ]);
 const metadata = new Set([...title, ...date]);
 function lower(source, name) {

@@ -243,7 +243,7 @@ export function features(html, document = true, url = null) {
   const root = parseHtml(trimPage(html, true)),
     datelines = [],
     blocks = extractBlocks(root, datelines),
-    schema = document ? [] : null,
+    schema = [],
     meta = extractMetadata(root, schema);
   // Preorder IDs are dense within this parse. Keep the discovery order
   // separately because equal root scores are resolved by first encounter.
@@ -252,23 +252,23 @@ export function features(html, document = true, url = null) {
     paths = [],
     counts = new Map();
   const end = root.find("body") ? root : null;
-  const total = blocks.reduce((s, b) => s + b.wordCount, 0);
+  let total = 0, headings = 0, paragraphs = 0;
   const h1 = root.find("h1"),
     n = blocks.length;
   const headingKey = key(meta.ogTitle || meta.pageTitleStripped);
-  const proseBefore = [0],
-    proseAfter = [0];
-  for (const b of blocks) {
+  // Build both prefix statistics together. Keep the suffix indexed by
+  // distance from the end for the shared block and document features.
+  const proseBefore = [0], proseAfter = [0], prefix = [0];
+  for (let i = 0; i < n; i++) {
+    const b = blocks[i], last = blocks[n - 1 - i];
+    total += b.wordCount;
+    headings += +(b.tag === "h1");
+    paragraphs += +(b.tag === "p");
     const len = b.wordCount - b.linkWordCount;
-    proseBefore.push(Math.max(proseBefore.at(-1), len));
+    prefix.push(prefix[i] + len);
+    proseBefore.push(Math.max(proseBefore[i], len));
+    proseAfter.push(Math.max(proseAfter[i], last.wordCount - last.linkWordCount));
   }
-  for (let j = n - 1; j >= 0; j--)
-    proseAfter.push(
-      Math.max(
-        proseAfter.at(-1),
-        blocks[j].wordCount - blocks[j].linkWordCount,
-      ),
-    );
   let longest = 0,
     links = 0;
   for (let i = 0; i < n; i++) {
@@ -367,8 +367,8 @@ export function features(html, document = true, url = null) {
     total,
     ratio(links, total),
     blocks[longest]?.wordCount || 0,
-    blocks.filter((b) => b.tag === "h1").length,
-    blocks.filter((b) => b.tag === "p").length,
+    headings,
+    paragraphs,
     root.findAll("article").length,
     meta.jsonldArticles.length,
     +(meta.ogType === "article"),
@@ -449,9 +449,6 @@ export function features(html, document = true, url = null) {
       }
     return rows;
   }
-  const prefix = [0];
-  for (const b of blocks)
-    prefix.push(prefix.at(-1) + b.wordCount - b.linkWordCount);
   // Downweight containers dominated by navigation. Compare within this
   // page so the strength of the winning region is independent of its size.
   let peak = 0, winner;
