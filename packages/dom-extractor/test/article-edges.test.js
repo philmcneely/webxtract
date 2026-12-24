@@ -99,3 +99,13 @@ test("discard stray text following a page footer without dropping the final para
   const ids = select(html, b => b.context.inFooter ? 0.1 : b.tag === "p" ? 0.95 : 0.6);
   assert.deepEqual(ids, select(body));
 });
+
+test("a collapsed link menu after the story differs from an attached bibliography", () => {
+  const menu = "<div>" + Array.from({ length: 6 }, (_, i) =>
+    `<a href="/index/${i}">Archive page ${i}</a>`,
+  ).join(" ") + "</div>";
+  assert.deepEqual(select(body + menu), select(body));
+  assert.equal(select(`<section>${story}${menu}</section>`).length, 7);
+  assert.equal(select(`<main>${body}${menu}</main>`).length, 7);
+  assert.equal(select(body + menu + body).length, 13);
+});

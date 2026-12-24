@@ -243,51 +243,65 @@ export function features(html, document = true, url = null) {
   const root = parseHtml(trimPage(html, true)),
     datelines = [],
     blocks = extractBlocks(root, datelines),
-    schema = document ? [] : null,
+    schema = [],
     meta = extractMetadata(root, schema);
-  const stats = new Map(),
+  // Preorder IDs are dense within this parse. Keep the discovery order
+  // separately because equal root scores are resolved by first encounter.
+  const byNode = new Array(root.order.length + 1),
+    stats = [],
     paths = [],
     counts = new Map();
   const end = root.find("body") ? root : null;
-  const total = blocks.reduce((s, b) => s + b.wordCount, 0);
+  let total = 0, headings = 0, paragraphs = 0;
   const h1 = root.find("h1"),
     n = blocks.length;
   const headingKey = key(meta.ogTitle || meta.pageTitleStripped);
-  const proseBefore = [0],
-    proseAfter = [0];
-  for (const b of blocks) {
+  // Build both prefix statistics together. Keep the suffix indexed by
+  // distance from the end for the shared block and document features.
+  const proseBefore = [0], proseAfter = [0], prefix = [0];
+  for (let i = 0; i < n; i++) {
+    const b = blocks[i], last = blocks[n - 1 - i];
+    total += b.wordCount;
+    headings += +(b.tag === "h1");
+    paragraphs += +(b.tag === "p");
     const len = b.wordCount - b.linkWordCount;
-    proseBefore.push(Math.max(proseBefore.at(-1), len));
+    prefix.push(prefix[i] + len);
+    proseBefore.push(Math.max(proseBefore[i], len));
+    proseAfter.push(Math.max(proseAfter[i], last.wordCount - last.linkWordCount));
   }
-  for (let j = n - 1; j >= 0; j--)
-    proseAfter.push(
-      Math.max(
-        proseAfter.at(-1),
-        blocks[j].wordCount - blocks[j].linkWordCount,
-      ),
-    );
   let longest = 0,
     links = 0;
-  for (const [i, b] of blocks.entries()) {
+  for (let i = 0; i < n; i++) {
+    const b = blocks[i];
     counts.set(b.text, (counts.get(b.text) || 0) + 1);
     links += b.linkWordCount;
     if (b.wordCount > blocks[longest].wordCount) longest = i;
-    paths.push([]);
+    // Long unlinked passages support their closest containers most.
+    // Use the existing ancestry walk. A sidebar must not win simply by
+    // contributing many short links.
+    const c = b.context;
+    const evidence = b.isHidden || c.inNav || c.inFooter || c.inAside ||
+      c.chromeClassFlags.size ? 0 : (b.wordCount - b.linkWordCount) ** 2 / b.wordCount;
+    const path = paths[i] = [];
     for (let p = b.element; p && p !== end; p = p.parent) {
-      if (!stats.has(p))
-        stats.set(p, {
+      let z = byNode[p.nodeId];
+      if (!z) {
+        z = byNode[p.nodeId] = {
           node: p,
           first: i,
           last: i,
+          density: 0,
           count: 0,
           words: 0,
           linked: 0,
           prose: 0,
           longest: 0,
           paras: 0,
-        });
-      let z = stats.get(p);
-      paths[i].push(z);
+        };
+        stats.push(z);
+      }
+      if (path.length && path.length <= 5) z.density += evidence / path.length;
+      path.push(z);
       z.last = i;
       z.count++;
       z.words += b.wordCount;
@@ -298,13 +312,12 @@ export function features(html, document = true, url = null) {
     }
   }
   const totalFree = total - links;
-  const pathInfo = new Map();
+  const pathInfo = new Array(byNode.length);
   // Adjacent, repeated sibling elements often encode a thread or a list.
-  for (const [p, z] of stats) {
-    const k = p.parent;
+  for (const z of stats) {
+    const p = z.node, k = p.parent;
     if (!k) continue;
-    if (!pathInfo.has(k)) pathInfo.set(k, new Map());
-    const siblings = pathInfo.get(k);
+    const siblings = pathInfo[k.nodeId] ??= new Map();
     const signature = p.tag + " " + (p.attrs.class || "");
     let g = siblings.get(signature);
     if (!g) {
@@ -354,8 +367,8 @@ export function features(html, document = true, url = null) {
     total,
     ratio(links, total),
     blocks[longest]?.wordCount || 0,
-    blocks.filter((b) => b.tag === "h1").length,
-    blocks.filter((b) => b.tag === "p").length,
+    headings,
+    paragraphs,
     root.findAll("article").length,
     meta.jsonldArticles.length,
     +(meta.ogType === "article"),
@@ -381,7 +394,8 @@ export function features(html, document = true, url = null) {
     const intros = [];
     const rows = [];
     if (document)
-      for (const [p, z] of stats) {
+      for (const z of stats) {
+        const p = z.node;
         if (
           !/^(#document|main|body|div|article|section|form|td|blockquote)$/.test(
             p.tag,
@@ -393,7 +407,7 @@ export function features(html, document = true, url = null) {
           (a.class || "") + " " + (a.id || "") + " " + (a["data-testid"] || "");
         // Rank intact subtrees against the alternative of clipping a landmark.
         // Only category flags and within-page measurements reach the model.
-        const parent = stats.get(p.parent);
+        const parent = byNode[p.parent?.nodeId];
         z.x = [
           ...summary(z),
           ...repeats(z),
@@ -435,12 +449,36 @@ export function features(html, document = true, url = null) {
       }
     return rows;
   }
-  const prefix = [0];
-  for (const b of blocks)
-    prefix.push(prefix.at(-1) + b.wordCount - b.linkWordCount);
+  // Downweight containers dominated by navigation. Compare within this
+  // page so the strength of the winning region is independent of its size.
+  let peak = 0, winner;
+  for (const z of stats) {
+    z.density *= 1 - z.linked / z.words;
+    if (z.density > peak) {
+      peak = z.density;
+      winner = z;
+    }
+  }
+  peak ||= 1;
   const body = blocks.map((b, i) => {
     const p = b.element,
       c = b.context;
+    const path = paths[i];
+    let rel = 0;
+    for (let j = 1; j < path.length && j <= 5; j++)
+      rel = Math.max(rel, path[j].density);
+    const free = b.wordCount - b.linkWordCount;
+    b.unique = counts.get(b.text) === 1;
+    const section = [
+      free,
+      b.text.length / b.wordCount,
+      free / peak,
+      Math.max(-1, path.indexOf(winner, 1) - 1),
+      rel / peak,
+      (path[1]?.density || 0) / peak,
+      (path[2]?.density || 0) / peak,
+      peak,
+    ];
     const f = [
       ...structural(p),
       ...depthStats(paths[i]),
@@ -506,6 +544,7 @@ export function features(html, document = true, url = null) {
       f.push(...(z ? summary(z) : Array(10).fill(0)));
     }
     f.push(...doc);
+    f.push(...section);
     return { x: f.map(Number), value: b.text };
   });
   return {

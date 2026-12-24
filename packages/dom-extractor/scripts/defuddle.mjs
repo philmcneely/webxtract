@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { plain, tokens, f1Tokens as f1 } from "../research/v10/bench/compatibility.mjs";
 import { extract } from "../dist/index.js";
-import * as browser from "../../../site/webxtract.browser.mjs";
+import * as browser from "../dist/browser.js";
 
 if (!process.argv[2])
   throw new Error("Pass the path to a local kepano/defuddle checkout");

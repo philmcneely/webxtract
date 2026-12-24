@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { zlibAsync } from "@gfx/zopfli";
 import { skipRuns } from "./tokenizer.mjs";
-import { specialize, packedWeights } from "./compile.mjs";
+import { specialize, packedWeights, markdownCore } from "./compile.mjs";
 import { generate } from "./entities.mjs";
 
 const { version } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url)));
@@ -27,7 +27,7 @@ for (const platform of ["node", "browser"]) {
     // Only shorten private parser, tree and feature fields. Keep the public
     // result schema, input attributes and structured metadata intact.
     mangleProps:
-      /^(?:state[A-Z]\w*|state|entityDecoder|decodeTree|emitNamedEntityData|emitNotTerminatedNamedEntity|emitNumericEntity|emitOpenTag|openTagStart|handleInAttributeValue|lowerCaseAttributeNames|lowerCaseTagNames|recognizeSelfClosing|isVoidElement|isTagStartChar|startSpecial|htmlMode|xmlMode|attribs|tagname|buffers|consumed|attrs|classes|readableText|sectionStart|sequenceIndex|currentSequence|startIndex|endIndex|treeIndex|baseState|runConsumed|entityStart|fastForwardTo|bufferOffset|foreignContext|decodeMode|startEntity|isSpecial|attribname|attribvalue|writeIndex|emitCodePoint|onclosetag|ontext|onopentag|onselfclosingtag|onprocessinginstruction|oncomment|oncdata|isHidden|isSrOnly|nodeId|rawMatch|inCode|inForm|findAll|ancestors|descendants|iterElements|charCount|linkCount|spacedText|entityType|pageTitleStripped|ogSiteName|twitterTitle|rawValue|inArticle|inMain|inHeader|inFooter|inNav|inButton|inAside|chromeClassFlags|extractionClassFlags|metaAuthors|metaDates|linkWordCount|jsonldArticles|isModifiedOnly)$/,
+      /^(?:state[A-Z]\w*|state|entityDecoder|decodeTree|emitNamedEntityData|emitNotTerminatedNamedEntity|emitNumericEntity|emitOpenTag|openTagStart|handleInAttributeValue|lowerCaseAttributeNames|lowerCaseTagNames|recognizeSelfClosing|isVoidElement|isTagStartChar|startSpecial|htmlMode|xmlMode|attribs|tagname|buffers|consumed|attrs|classes|readableText|sectionStart|sequenceIndex|currentSequence|startIndex|endIndex|treeIndex|baseState|runConsumed|entityStart|fastForwardTo|bufferOffset|foreignContext|decodeMode|startEntity|isSpecial|attribname|attribvalue|writeIndex|emitCodePoint|onclosetag|ontext|onopentag|onselfclosingtag|onprocessinginstruction|oncomment|oncdata|isHidden|isSrOnly|nodeId|rawMatch|inCode|inForm|findAll|ancestors|descendants|iterElements|charCount|linkCount|spacedText|entityType|pageTitleStripped|ogSiteName|twitterTitle|rawValue|inArticle|inMain|inHeader|inFooter|inNav|inButton|inAside|chromeClassFlags|extractionClassFlags|metaAuthors|metaDates|linkWordCount|jsonldArticles|isModifiedOnly|inRawBlock|inlineQueue|lastToken|inLink|inBlockquote|tokenizer|lexer|pedantic|getRegex|cbs|getSlice|running|inTagName|onattribname|onattribdata|onattribend|onopentagname|ontextentity|onattribentity|oncommentend|oncdatastart|oncdataend|onerror|onend|onattribute|onreset|onparserinit|onopentagend|oncdatasection|onclosetagname|onclosetagend|parent|context|element|stop|auxiliary|order|isRawText|blockId|domDepth|isArticleType|structuredBody|paragraphs|proseLayout|siblingVector|inHead|inTable|tag|ogTitle|ogType|ogUrl|pageTitle|canonicalUrl|isUrl|invisible|jsonld|ancestry|classNames|rawText|isHeading|isTable|isBlock|inList|endTag|startTag|preformatted|semanticBlocks|blockTokens|inlineTokens|startInline|backpedal|emStrongLDelim|emStrongRDelimAst|emStrongRDelimUnd)$/,
     minify: true,
     charset: "utf8",
     target: "es2022",
@@ -38,6 +38,9 @@ for (const platform of ["node", "browser"]) {
       {
         name: "entities",
         setup(b) {
+          b.onLoad({ filter: /[/\\]marked\.esm\.js$/ }, ({ path }) => ({
+            contents: markdownCore(fs.readFileSync(path, "utf8")),
+          }));
           const browser = platform === "browser";
           b.onLoad({ filter: /generated[/\\]decode-data-html\.js$/ }, () =>
             generate(browser),

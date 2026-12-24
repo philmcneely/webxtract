@@ -1,6 +1,6 @@
 import { tableMarkup } from "./document-table.js";
 import { Parser } from "htmlparser2";
-import { Marked } from "marked";
+import { Lexer, Parser as MarkdownParser, Renderer } from "marked";
 import { urlOf } from "./document-utils.js";
 
 const escapeText = (s) =>
@@ -15,55 +15,69 @@ const empty = new Set(["img", "hr", "br"]);
 
 // Preserve TeX as source, so Markdown emphasis and backslash rules cannot
 // consume operators inside it. Both renderers use only local, synchronous state.
-const markdown = new Marked({
-  extensions: [
-    {
-      name: "tex",
-      level: "inline",
-      start(src) {
-        return src.indexOf("$");
-      },
-      tokenizer(src) {
-        const match =
-          /^(?:\$\$\n([\s\S]{1,65536}?)\n\$\$|\$(?![\s$])([^$\n]{1,8192}?)\$(?!\d))/.exec(
-            src,
-          );
-        if (match) return { type: "tex", raw: match[0] };
-      },
-      renderer(token) {
-        return '<span class="math">' + escapeText(token.raw) + "</span>";
-      },
+const extensions = [
+  {
+    name: "tex",
+    level: "inline",
+    start(src) {
+      return src.indexOf("$");
     },
-    {
-      name: "note",
-      level: "inline",
-      start(src) {
-        return src.indexOf("[^");
-      },
-      tokenizer(src) {
-        const match = /^\[\^(\d{1,8})\]/.exec(src);
-        if (match) return { type: "note", raw: match[0], number: match[1] };
-      },
-      renderer(token) {
-        return (
-          '<sup><a href="#fn-' +
-          token.number +
-          '">' +
-          token.number +
-          "</a></sup>"
+    tokenizer(src) {
+      const match =
+        /^(?:\$\$\n([\s\S]{1,65536}?)\n\$\$|\$(?![\s$])([^$\n]{1,8192}?)\$(?!\d))/.exec(
+          src,
         );
-      },
+      if (match) return { type: "tex", raw: match[0] };
     },
-  ],
-  renderer: {
-    html({ text }) {
-      const block = this.options.semanticBlocks?.get(text.trim());
-      if (block) return block;
-      // Only these fixed tags are emitted as Markdown by our renderer.
-      return /^<\/?(?:br|sub|sup)>$/i.test(text) ? text : escapeText(text);
+    renderer(token) {
+      return '<span class="math">' + escapeText(token.raw) + "</span>";
     },
   },
-});
+  {
+    name: "note",
+    level: "inline",
+    start(src) {
+      return src.indexOf("[^");
+    },
+    tokenizer(src) {
+      const match = /^\[\^(\d{1,8})\]/.exec(src);
+      if (match) return { type: "note", raw: match[0], number: match[1] };
+    },
+    renderer(token) {
+      return (
+        '<sup><a href="#fn-' +
+        token.number +
+        '">' +
+        token.number +
+        "</a></sup>"
+      );
+    },
+  },
+];
+// Only the synchronous lexer and parser are needed. Give each render a
+// private options object because Marked attaches parser state to it.
+function markdown(source, semanticBlocks) {
+  const renderer = new Renderer();
+  renderer.html = function ({ text }) {
+    const block = this.options.semanticBlocks?.get(text.trim());
+    if (block) return block;
+    // Only these fixed tags are emitted as Markdown by our renderer.
+    return /^<\/?(?:br|sub|sup)>$/i.test(text) ? text : escapeText(text);
+  };
+  const options = {
+    gfm: true,
+    renderer,
+    semanticBlocks,
+    extensions: {
+      inline: extensions.map(ext => ext.tokenizer),
+      startInline: extensions.map(ext => ext.start),
+      renderers: Object.fromEntries(extensions.map(ext => [ext.name, ext.renderer])),
+    },
+  };
+  return semanticBlocks
+    ? MarkdownParser.parse(Lexer.lex(source, options), options)
+    : MarkdownParser.parseInline(Lexer.lexInline(source, options), options);
+}
 
 // Treat even generated Markdown as untrusted. Rebuild a restricted fragment
 // instead of forwarding raw markup, styles or arbitrary source attributes.
@@ -138,14 +152,14 @@ function fragment(source, base, embeds, records = []) {
       } else
         semanticBlocks.set(
           key,
-          tableMarkup(record, (md) => markdown.parseInline(md)),
+          tableMarkup(record, (md) => markdown(md)),
         );
       chunks.push(source.slice(cursor, at), key);
       cursor = at + record.source.length;
     }
     source = chunks.join("") + source.slice(cursor);
   }
-  parser.end(markdown.parse(source, { semanticBlocks }));
+  parser.end(markdown(source, semanticBlocks));
   return parts.join("").trim();
 }
 

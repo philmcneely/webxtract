@@ -61,6 +61,9 @@ export const page = read(),
   root = read(),
   semantic = read(),
   structure = read(),
-  complete = read();
+  complete = read(),
+  passage = read(),
+  // Page training uses the nine-head checkpoint. Production builds require all ten.
+  intent = offset < bytes.length ? read() : null;
 export const body = (x) => (semantic(x) + structure(x)) / 2;
 if (offset !== bytes.length) throw Error("Invalid v10 models");

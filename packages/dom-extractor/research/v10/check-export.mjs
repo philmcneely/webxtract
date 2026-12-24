@@ -11,7 +11,9 @@ for await (const line of lines(process.argv[2])) {
   g.changes += Number(prob >= 0.5 !== ref >= 0.5);
   g.n++;
 }
-assert.equal(Object.keys(groups).length, 7);
+const names = process.argv[3] === "--page-only" ? ["intent"] : process.argv[3] === "--passage-only" ? ["passage"] :
+  ["title", "author", "date", "root", "semantic", "structure", "complete", "passage", "intent"];
+assert.deepEqual(Object.keys(groups).sort(), names.sort());
 for (const [k, g] of Object.entries(groups)) {
   console.log(
     k,

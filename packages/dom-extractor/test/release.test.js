@@ -8,7 +8,7 @@ import { extractMany as parallel } from "../dist/batch.js";
 const input = '<article><h1>Summer</h1><p>The trail reached the <em>lake</em>.</p><img src="/photo.jpg"></article>';
 const url = "https://example.org/post";
 
-test("release bundles stay under 100 KB gzipped and match site browser build and version", async () => {
+test("release bundles stay under 100 KB gzipped and match the package version", async () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url));
   const { name, version } = JSON.parse(read("../package.json"));
   const versionId = name + "-" + version;
@@ -19,7 +19,6 @@ test("release bundles stay under 100 KB gzipped and match site browser build and
   const browser = await import("../dist/browser.js");
   assert.equal(modelVersion, versionId);
   assert.equal(browser.modelVersion, versionId);
-  assert.deepEqual(read("../dist/browser.js"), read("../../../site/webxtract.browser.mjs"));
 });
 
 test("text is the default and rich is opt-in", async () => {

@@ -14,9 +14,8 @@ mkdirSync(file("dist"), { recursive: true });
 if (existsSync(file("research/v10/weights.js"))) {
   await import("../research/v10/build.mjs");
   copyFileSync(file("research/v10/build/node.mjs"), file("dist/index.js"));
-  copyFileSync(file("research/v10/build/browser.mjs"), file("../../site/webxtract.browser.mjs"));
+  copyFileSync(file("research/v10/build/browser.mjs"), file("dist/browser.js"));
 }
-copyFileSync(file("../../site/webxtract.browser.mjs"), file("dist/browser.js"));
 for (const entry of ["index", "browser"]) {
   const path = "dist/" + entry + ".js";
   const js = readFileSync(file(path));

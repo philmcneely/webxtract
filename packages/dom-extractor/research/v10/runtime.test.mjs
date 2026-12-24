@@ -1,5 +1,6 @@
 import test from "node:test";
 import { reference } from "./reference.mjs";
+import { pageFeatures } from "./page.js";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -85,8 +86,9 @@ test("region annotations and host names never become model inputs", async () => 
     assert.ok(roots.length >= 2);
     assert.ok(f.date.some(row => row.value === "2025-02-12"));
     const vectors = [roots, f.body, f.title, f.date, f.author].map(rows=>rows.map(row=>row.x));
-    for (const x of [f.doc, ...vectors.flat()]) assert.ok(x.every(Number.isFinite));
-    return [f.doc, ...vectors];
+    const page = pageFeatures(f, f.body.map(() => 0.75));
+    for (const x of [f.doc, page, ...vectors.flat()]) assert.ok(x.every(Number.isFinite));
+    return [f.doc, page, ...vectors];
   }
   const expected = inputs("", "one.example");
   assert.deepEqual(inputs('data-label="1"', "one.example"), expected);

@@ -66,7 +66,7 @@ console.log(page.bodyText, page.markdown, page.html)
 console.log(page.images, page.embeds, page.codeBlocks, page.footnotes)
 ```
 
-Text alone uses the fast article path. Check `isArticle` before indexing. Requesting Markdown or HTML enables experimental rich extraction, including on documentation, discussions and short pages where `isArticle` may be false. It can select a different region, so the plain text can change when you combine formats. Sanitize untrusted HTML, links and Markdown before rendering.
+Text alone uses the fast extraction path. A product page can return readable `bodyText` with `isArticle: false`. Check `isArticle` before indexing articles. Requesting Markdown or HTML enables experimental rich extraction, including on documentation, discussions and short pages where `isArticle` may be false. It can select a different region, so the plain text can change when you combine formats. Sanitize untrusted HTML, links and Markdown before rendering.
 
 | Rich fields | What they contain |
 | --- | --- |

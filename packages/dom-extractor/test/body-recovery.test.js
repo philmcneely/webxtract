@@ -97,3 +97,27 @@ test("a malformed table cannot discard a story outside its direct rows", () => {
   const html = `<table><tr><td>Menu</td></tr><center>${story}</center></table>`;
   assert.equal(blocks(html).filter(b => b.tag === "p").length, 3);
 });
+
+test("one long prose cell can carry a document without separate paragraphs", async () => {
+  const parts = paragraphs.map(p => p.slice(3, -4));
+  const html = `<table><tr><td>${[...parts, ...parts].join("<br>")}</td></tr></table>`;
+  const result = await extract(html);
+  assert.equal(result.isArticle, true);
+  assert.deepEqual(result.bodyBlockIds, [0]);
+  for (const part of parts) assert.ok(result.bodyText.includes(part));
+});
+
+test("short catalog entries, raw data and program listings are not prose runs", async () => {
+  const labels = Array.from({ length: 20 }, (_, i) =>
+    `<div>Product ${i} Name Name Name</div>`,
+  ).join("");
+  for (const html of [
+    directory + labels,
+    "<pre>" + "000 120 150 210 908 076\n".repeat(40) + "</pre>",
+    "<pre>" + "let x = 42; let i = 0;\n".repeat(40) + "</pre>",
+  ]) {
+    const result = await extract(html);
+    assert.equal(result.isArticle, false);
+    assert.equal(result.bodyText, null);
+  }
+});
