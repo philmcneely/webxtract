@@ -419,6 +419,11 @@ function directTableRows(table) {
   return rows;
 }
 
+export function hasTableSemantics(table) {
+  return /^(table|grid|treegrid)$/i.test(table.attrs.role) ||
+    !!(table.find("th") || table.find("caption") || table.find("thead"));
+}
+
 function directRowCells(row) {
   const out = [];
   for (const child of row.children) {
@@ -1129,8 +1134,7 @@ export function extractBlocks(root, datelines) {
       // and header tables atomic, even when they contain long descriptions.
       if (cur.tag === "table" && !cl) {
         const rows = directTableRows(cur);
-        if (rows.length === 1 && !cur.find("th") && !cur.find("caption") &&
-            !cur.find("thead") && !/^(table|grid|treegrid)$/i.test(cur.attrs.role)) {
+        if (rows.length === 1 && !hasTableSemantics(cur)) {
           for (const cell of directRowCells(rows[0])) {
             if (cell.readableText(true).split("\n\n").filter(p => p.length >= 100).length >= 3) {
               proseRows.add(rows[0]);

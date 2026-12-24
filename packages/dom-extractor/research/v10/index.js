@@ -1,5 +1,6 @@
 import * as forests from "./forest.js";
 import { features } from "./features.js";
+import { articleEdges } from "./edges.js";
 import { cls, text, norm, find, urlOf } from "../../src/document-utils.js";
 import { refineMetadata } from "./metadata.js";
 import { outputFormats } from "../../src/formats.js";
@@ -212,13 +213,11 @@ function documentRoot(f, articles, selected) {
     return outer;
 }
 
-function selection(f, selected, notes, isArticle) {
+function selection(f, selected, notes, clip) {
   const articles = f.root.findAll("article");
   const whole = documentRoot(f, articles, selected);
   if (whole) return { main: whole, bounds: new Set() };
   const landmark = articles.length === 1 ? articles[0] : f.root.find("main");
-  const clip =
-    isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
   // A complete document needs a container. For article spans the
   // block models already provide its boundaries, so skip the root forest.
   if (!clip) {
@@ -361,11 +360,16 @@ export async function extract(html, options = {}) {
     : [];
   const credit = names.filter((c) => c.p >= 0.5);
   const presence = names.reduce((v, c) => Math.max(v, c.p), 0);
-  const selected = [];
+  let selected = [];
   if (enabled)
     for (let i = 0; i < scores.length; i++)
       if (scores[i] >= 0.5) selected.push(i);
-  if (isArticle && selected.length) restoreProse(f, selected, scores);
+  const clip = isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
+  if (isArticle && selected.length) {
+    restoreProse(f, selected, scores);
+    if (clip && selected.length > 1)
+      selected = articleEdges(f.blocks, selected, scores);
+  }
   const result = {
     modelVersion,
     isArticle,
@@ -397,7 +401,7 @@ export async function extract(html, options = {}) {
         f.meta,
         f.schema,
         (_all, _root, _model, _blocks, notes) =>
-          selection(f, selected, notes, isArticle),
+          selection(f, selected, notes, clip),
         (model, plain) => plain || model.bodyText,
         formats,
       ),
