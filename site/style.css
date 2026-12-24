@@ -498,8 +498,15 @@ button, input {
   text-decoration: underline;
 }
 
+#demo [data-view=json] .wx-source .wx-caption {
+  min-height: 39px;
+  height: auto;
+  padding-block: 5px;
+}
 #demo #json-jumps {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   margin-right: auto;
   margin-left: 6px;
   padding-left: 6px;
@@ -558,10 +565,10 @@ button, input {
   text-underline-offset: 3px;
 }
 #demo .json-field.is-linked .json-key,
-#demo :is(.json-src, .json-note).is-linked .json-key,
+#demo .json-item.is-linked .json-key,
 #demo #json-jumps button[aria-current] { color: var(--accent); background: var(--accent-soft); }
-.json-src, .json-note { cursor: pointer; }
-.json-src.is-linked, .json-note.is-linked {
+.json-item, .json-point { cursor: pointer; }
+.json-item.is-linked, .json-point.is-linked {
   background: var(--accent-soft);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;

@@ -294,9 +294,14 @@ function showField(row, target) {
 }
 
 function linkField(control, row, target) {
-  const show = () => showField(row, target);
-  control.addEventListener("pointerenter", event => {
-    if (event.pointerType === "mouse") show();
+  const show = event => {
+    if (event.type === "click") event.stopPropagation();
+    showField(row, target);
+  };
+  control.addEventListener("pointerover", event => {
+    if (event.pointerType !== "mouse") return;
+    event.stopPropagation();
+    if (selectedField?.row !== row) show(event);
   });
   control.addEventListener("click", show);
   control.addEventListener("focusin", show);
@@ -312,42 +317,126 @@ function linkItem(field, key, target, label) {
   linkField(field, field, target);
 }
 
-function linkImageSources(content, images) {
-  // Match by resolved URL, keeping repeated occurrences in article order.
-  const byUrl = new Map();
-  for (const img of body.querySelectorAll("img")) {
-    if (!byUrl.has(img.src)) byUrl.set(img.src, []);
-    byUrl.get(img.src).push(img);
+// Consume matching elements in document order, including repeated URLs and formulas.
+function matchItems(nodes, key) {
+  const matches = new Map();
+  for (const node of nodes) {
+    const value = key(node);
+    if (!matches.has(value)) matches.set(value, []);
+    matches.get(value).push(node);
   }
-  let index = 0;
-  for (const key of content.querySelectorAll(".json-key")) {
-    if (key.textContent !== '"src"') continue;
-    const src = images[index++]?.src;
-    if (!src || !URL.canParse(src, output.url)) continue;
-    const img = byUrl.get(new URL(src, output.url).href)?.shift();
-    if (!img) continue;
-
-    const value = key.nextElementSibling;
-    const field = document.createElement("span");
-    field.className = "json-src";
-    key.before(field);
-    field.append(key, key.nextSibling, value);
-    linkItem(field, key, img, "Show image " + index + (img.alt ? ": " + img.alt : ""));
-  }
+  return value => matches.get(value)?.shift();
 }
 
-function renderFootnotes(notes, comma) {
-  // The extractor emits list items in the same order as the footnotes array.
-  const items = body.querySelectorAll(":scope > section:last-child > ol > li");
-  const fragment = highlightField('"footnotes": [');
-  notes.forEach((note, index) => {
+function chartTargets(charts) {
+  const lists = matchItems(body.querySelectorAll("ul"), list =>
+    JSON.stringify(Array.from(list.children, li => li.textContent.trim())));
+  let extra;
+  return charts.map((chart, index) => {
+    const panel = document.createElement("section");
+    panel.className = "wx-chart";
+    let list = lists(JSON.stringify(chart.points));
+    if (list) {
+      let start = list;
+      const labels = list.previousElementSibling;
+      if (labels?.matches("p") && /^(Axes|Labels|Series):/.test(labels.textContent)) start = labels;
+      const heading = start.previousElementSibling;
+      if (chart.title && heading?.matches("p,h2,h3,h4") && heading.textContent.startsWith(chart.title)) start = heading;
+      start.before(panel);
+      while (panel.nextElementSibling !== list) panel.append(panel.nextElementSibling);
+    } else {
+      // Inactive chart panels are available in JSON but absent from the cleaned HTML.
+      if (!extra) {
+        extra = document.createElement("section");
+        const label = document.createElement("h2");
+        label.textContent = "Additional charts";
+        extra.append(label);
+        body.append(extra);
+      }
+      extra.append(panel);
+      const heading = document.createElement("h3");
+      heading.textContent = chart.title || "Chart " + (index + 1);
+      panel.append(heading);
+      for (const [name, values] of [["Axes", chart.axes], ["Series", chart.series]]) {
+        if (!values.length) continue;
+        const text = document.createElement("p");
+        text.textContent = name + ": " + values.join(", ");
+        panel.append(text);
+      }
+      list = document.createElement("ul");
+      for (const point of chart.points) {
+        const li = document.createElement("li");
+        li.textContent = point;
+        list.append(li);
+      }
+    }
+    panel.append(list);
+    return panel;
+  });
+}
+
+function itemTargets(article) {
+  const targets = new Map();
+  if (article.footnotes?.length) {
+    targets.set("footnotes", body.querySelectorAll(":scope > section:last-child > ol > li"));
+  }
+  if (article.images?.length) {
+    const image = matchItems(body.querySelectorAll("img"), img => img.src);
+    targets.set("images", article.images.map(({ src }) =>
+      src && URL.canParse(src, output.url) && image(new URL(src, output.url).href)));
+  }
+  if (article.embeds?.length) {
+    const players = [...body.querySelectorAll("a[href]")].filter(a => a.textContent.trim() === "▶");
+    const player = matchItems(players, a => a.href);
+    targets.set("embeds", article.embeds.map(({ src }) => {
+      if (!URL.canParse(src, output.url)) return;
+      const url = new URL(src, output.url);
+      const link = player(url.href);
+      if (link) link.textContent = "▶ " + url.hostname.replace(/^www\./, "") + url.pathname + url.search;
+      return link;
+    }));
+  }
+  if (article.equations?.length) {
+    const math = matchItems(body.querySelectorAll("span"), span => span.textContent.trim());
+    targets.set("equations", article.equations.map(({ latex, display }) =>
+      math(display ? "$$\n" + latex + "\n$$" : "$" + latex + "$")));
+  }
+  if (article.charts?.length) targets.set("charts", chartTargets(article.charts));
+  return targets;
+}
+
+const itemNames = { images: "image", embeds: "embed", footnotes: "footnote", equations: "equation", charts: "chart" };
+
+function renderItems(name, values, targets, comma) {
+  const fragment = highlightField(JSON.stringify(name) + ": [");
+  values.forEach((item, index) => {
     const field = document.createElement("span");
-    const json = JSON.stringify(note, null, 2).replaceAll("\n", "\n  ");
-    field.append(highlightField("  " + json + (index < notes.length - 1 ? "," : "")));
+    const json = JSON.stringify(item, null, 2).replaceAll("\n", "\n  ");
+    field.append(highlightField("  " + json + (index < values.length - 1 ? "," : "")));
+    const target = targets[index];
     const key = field.querySelector(".json-key");
-    if (items[index] && key) {
-      field.className = "json-note";
-      linkItem(field, key, items[index], "Show footnote " + note.number);
+    if (target && key) {
+      let control = field;
+      if (name === "images" || name === "embeds") {
+        // Only the src key and URL are interactive, leaving alt text independent.
+        control = document.createElement("span");
+        const value = key.nextElementSibling;
+        key.before(control);
+        control.append(key, key.nextSibling, value);
+      }
+      control.className = "json-item";
+      const detail = item.alt || item.title;
+      linkItem(control, key, target, "Show " + itemNames[name] + " " + (index + 1) + (detail ? ": " + detail : ""));
+      if (name === "charts") {
+        const points = target.querySelectorAll(":scope > ul > li");
+        let token = [...field.querySelectorAll(".json-key")].find(k => k.textContent === '"points"');
+        for (const point of points) {
+          token = token?.nextElementSibling;
+          if (!token?.matches(".json-string")) break;
+          token.classList.add("json-point");
+          linkField(token, token, point);
+        }
+      }
     }
     fragment.append("\n", field);
   });
@@ -400,6 +489,12 @@ function scrollToField(row) {
 
 function setExpanded(toggle, key, expanded) {
   toggle.setAttribute("aria-expanded", String(expanded));
+  const content = toggle.nextElementSibling;
+  if (content && Object.hasOwn(itemNames, key)) {
+    for (const [index, item] of content.querySelectorAll(".json-item").entries()) {
+      item.inert = !expanded && index > 0;
+    }
+  }
   toggle.title = (expanded ? "Collapse " : "Expand ") + key;
   toggle.setAttribute("aria-label", toggle.title);
 }
@@ -407,7 +502,7 @@ function setExpanded(toggle, key, expanded) {
 function jumpToField(key) {
   const row = source.querySelector('[data-key="' + key + '"]');
   if (!row) return;
-  const firstItem = row.querySelector(".json-note button, .json-src button");
+  const firstItem = row.querySelector(".json-item button");
   if (firstItem) setExpanded(row.querySelector("button"), key, true);
   row.focus({ preventScroll: true });
   scrollToField(row);
@@ -429,6 +524,7 @@ for (const button of jumps.children) {
 
 function renderJson(article, highlight) {
   const targets = previewTargets(article);
+  const items = itemTargets(article);
   const fragment = document.createDocumentFragment();
   const entries = Object.entries(orderedFields(article)).filter(([, value]) => value !== undefined);
   fragment.append("{");
@@ -447,13 +543,13 @@ function renderJson(article, highlight) {
       const json = JSON.stringify(key) + ": " + JSON.stringify(shown, null, 2) + comma;
       content.replaceChildren(highlightField(json, row, targets.get(key)));
     }
-    if (key === "footnotes" && value.length) content.append(renderFootnotes(value, comma));
+    if (items.has(key)) content.append(renderItems(key, value, items.get(key), comma));
     else displayValue(false);
-    if (key === "images" && value.length) linkImageSources(content, value);
 
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.hidden = true;
+    row.append(toggle, content);
     setExpanded(toggle, key, false);
     toggle.addEventListener("click", () => {
       const expand = toggle.getAttribute("aria-expanded") !== "true";
@@ -464,7 +560,6 @@ function renderJson(article, highlight) {
         scrollToField(row);
       }
     });
-    row.append(toggle, content);
     folds.observe(content);
     fragment.append("\n  ", row);
   });
@@ -477,7 +572,8 @@ function renderJson(article, highlight) {
     if (row) showField(row, target);
   }
   for (const button of jumps.children) {
-    if (button.dataset.key === "footnotes") button.hidden = !article.footnotes?.length;
+    const matches = items.get(button.dataset.key);
+    if (Object.hasOwn(itemNames, button.dataset.key)) button.hidden = !matches || !Array.from(matches).some(Boolean);
     button.disabled = article[button.dataset.key] === undefined;
   }
 }
