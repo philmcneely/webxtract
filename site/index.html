@@ -79,7 +79,7 @@
           <div class="wx-examples" role="group" aria-label="Example articles">
             <span class="wx-group-label" id="examples-articles">Articles</span>
             <div role="group" aria-labelledby="examples-articles">
-              <button type="button" data-open="html" data-default data-highlight="title" title="Wikipedia · Self-replicating spacecraft"
+              <button type="button" data-open="html" data-default data-html-highlight="title" title="Wikipedia · Self-replicating spacecraft"
                 data-url="https://en.wikipedia.org/wiki/Self-replicating_spacecraft">Wikipedia</button>
               <button type="button" data-open="json" data-highlight="publishedAt" title="Completely Delicious · Chocolate cookies"
                 data-url="https://www.completelydelicious.com/soft-chewy-chocolate-cookies/">Baking recipe</button>
@@ -111,8 +111,8 @@
           <div class="wx-views" role="group" aria-label="Output view">
             <button type="button" data-view="preview" aria-pressed="false">Preview</button>
             <button type="button" data-view="markdown" aria-pressed="false">Markdown</button>
-            <button type="button" data-view="html" aria-pressed="false">HTML</button>
-            <button type="button" data-view="json" aria-pressed="true">JSON</button>
+            <button type="button" data-view="html" aria-pressed="true">HTML</button>
+            <button type="button" data-view="json" aria-pressed="false">JSON</button>
             <a class="wx-original" target="_blank" rel="noopener noreferrer" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 0 1 0 10h-2M8 12h8"/>
@@ -125,7 +125,7 @@
             <span class="wx-time" title="Local extraction time, excluding download">Loading example…</span>
           </span>
         </div>
-        <div class="wx-result" data-view="json" aria-busy="true" hidden>
+        <div class="wx-result" data-view="html" aria-busy="true" hidden>
           <div class="wx-source" hidden>
             <div class="wx-caption">
               <span id="source-label"></span>
@@ -309,6 +309,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=553c1f000b"></script>
+  <script type="module" src="./app.js?v=ca42845373"></script>
 </body>
 </html>

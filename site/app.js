@@ -932,7 +932,7 @@ function renderView(view) {
 
   if (!preview) {
     $("source-label").textContent = json ? "JSON" : view === "html" ? "HTML source" : "Markdown source";
-    if (json) renderJson(article, output.highlight);
+    if (json) renderJson(article, output.jsonHighlight);
     else if (view === "html") renderHtmlSource(displayedSource);
     else {
       renderMarkdownSource(article, tokens);
@@ -941,6 +941,10 @@ function renderView(view) {
     sourcePane.scrollTop = 0;
   }
   result.hidden = false;
+  if (view === "html" && output.htmlHighlight === "title") {
+    const text = source.querySelector(".html-text");
+    if (sourceTargets.get(text) === heading) showField(text, heading);
+  }
   revealExample(view, output.focus);
 }
 
@@ -990,8 +994,7 @@ function resetDemo(selectedExample) {
 
 async function runDemo(example, initialLoad = false) {
   resetDemo(example);
-  // Start in the selected output view. Example clicks use their own preferred view.
-  if (example && !initialLoad) renderView(example.dataset.open);
+  if (example) renderView(example.dataset.open);
   const raw = input.value.trim();
   if (!raw) return;
   const snapshot = Object.hasOwn(sampleHtml, raw) ? sampleHtml[raw] : null;
@@ -1024,7 +1027,8 @@ async function runDemo(example, initialLoad = false) {
     output = {
       article, url, header,
       focus: initialLoad ? null : example?.dataset.focus,
-      highlight: example?.dataset.highlight,
+      htmlHighlight: example?.dataset.htmlHighlight,
+      jsonHighlight: example?.dataset.highlight,
     };
     result.setAttribute("aria-busy", "false");
     renderView(result.dataset.view);
