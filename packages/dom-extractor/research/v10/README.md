@@ -1,6 +1,21 @@
 # Webxtract v10.4, passage extraction and page classification
 
-The base checkpoint shipped in the JavaScript package starting with 0.0.4. This branch adds a [passage model](#passage-model) and a [page classifier](#page-classifier) to that checkpoint. See [BENCHMARK.md](BENCHMARK.md) for the new blind comparison, compatibility results and limitations.
+The base checkpoint shipped in the JavaScript package starting with 0.0.4. Release v0.0.7 adds a [passage model](#passage-model) and a [page classifier](#page-classifier) to that checkpoint. See [BENCHMARK.md](BENCHMARK.md) for the new blind comparison, compatibility results and limitations.
+
+## v0.0.7 release comparison
+
+The new passage model recovers missed text. A separate classifier can reject a page as an article while keeping useful text. Markdown now supports opt-in YAML frontmatter. [Release notes](../../../../docs/v0.0.7.md)
+
+| Check | v0.0.6 | v0.0.7 |
+| --- | ---: | ---: |
+| WebMainBench English, text F1 (453) | 82.51% | 86.97% |
+| WebMainBench Chinese, text F1 (674) | 41.15% | 83.86% |
+| Chinese financial news, text F1 (1,024) | 41.62% | 95.42% |
+| Defuddle fixtures, exact Markdown (250) | 207 | 236 |
+| NewsXLM, articles detected (826) | 654 | 781 |
+| Klarna, false article labels (986) | 748 | 466 |
+
+These results compare the published v0.0.6 npm bundle with the v0.0.7 release build. The first four rows are regression checks. The final two reuse the [held-out samples](#held-out-checks-against-81da1e3) from page classification. The product sample covers only two countries. Empty results count as zero F1. Chinese scoring uses character pairs, English uses words. See [body results](#body-results) for the scoring method. The timing run below used the same classifier and extraction code before the version string changed.
 
 ## Base checkpoint
 
@@ -19,7 +34,7 @@ The base checkpoint shipped in the JavaScript package starting with 0.0.4. This 
 
 ## Build
 
-Run from `packages/dom-extractor` with Node 24 and Python 3. The public package and runtime.test.mjs run without the private checkpoint. To build this branch, place the private ten-head checkpoint module in `research/v10/weights.js`. Keep that source file and research outputs private. The package build copies only the specialized, compressed inference bundles into the distribution and playground.
+Run from `packages/dom-extractor` with Node 24 and Python 3. The public package and runtime.test.mjs run without the private checkpoint. To build this branch, place the private ten-head checkpoint module in `research/v10/weights.js`. Keep that source file and research outputs private. The package build copies only the specialized, compressed inference bundles into the package distribution. The playground is versioned separately.
 
 ```sh
 npm install

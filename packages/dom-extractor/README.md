@@ -2,7 +2,16 @@
 
 Extract article titles, authors, publication dates and body text from raw HTML. Request Markdown or cleaned HTML to include structured media. Rich extraction is experimental. The parser and model run locally with zero runtime dependencies. Python support is unreleased.
 
-[Try the playground](https://webxtract.taekim.dev) · [Benchmarks](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Source](https://github.com/taehnkim/webxtract)
+[Try the playground](https://webxtract.taekim.dev) · [Benchmarks](https://github.com/taehnkim/webxtract/blob/v0.0.7/packages/dom-extractor/research/v10/README.md#v007-release-comparison) · [Source](https://github.com/taehnkim/webxtract)
+
+## What's new in v0.0.7
+
+- More complete article text, especially on Chinese pages and pages with long menus.
+- Better Markdown for images and captions. Exact matches rose from 207 to 236 on 250 Defuddle fixtures.
+- Optional YAML metadata with `{ formats: ['markdown'], frontmatter: true }`.
+- Fewer product pages labeled as articles, down from 748 to 466 on a 986-page test.
+
+[Release notes](https://github.com/taehnkim/webxtract/releases/tag/v0.0.7) · [Benchmarks and limitations](https://github.com/taehnkim/webxtract/blob/v0.0.7/packages/dom-extractor/research/v10/README.md#v007-release-comparison)
 
 ## Install
 
@@ -78,7 +87,7 @@ Text alone uses the fast extraction path. A product page can return readable `bo
 
 TypeScript infers the returned fields from literal formats. For shared options, use `const options = { formats: ['markdown'] } as const`. Check field presence for a dynamic list. The optional `webxtract/schema.json` describes individual results.
 
-### YAML frontmatter (unreleased)
+### YAML frontmatter
 
 The npm library omits YAML frontmatter by default. Set `frontmatter: true` to include it. The playground’s Markdown tab starts with Frontmatter on. Switch it off to copy Markdown without the YAML header.
 
@@ -140,11 +149,9 @@ for (const row of rows) {
 
 ## Performance
 
-On a replay of 710 held-out pages from 270 publisher groups, v0.0.5 took a median of 4.02 ms for Text and 7.38 ms for Markdown. Each measurement includes parsing and excludes downloading the page. Timing varies with input and hardware.
+On 826 NewsXLM articles, median extraction took 4.24 ms for text and 6.07 ms for Markdown, including HTML parsing. Timing varies with hardware and input. The Node and browser bundles are 99.1 KB and 99.8 KB respectively at gzip level 9.
 
-All formats share one bundle per runtime. At gzip level 9, the Node bundle is 98.3 KB and the browser bundle is 99.8 KB.
-
-[Full results and scoring](https://github.com/taehnkim/webxtract/blob/main/docs/benchmarks-v0.0.5.md) · [Rich extraction details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
+[Method and results](https://github.com/taehnkim/webxtract/blob/v0.0.7/packages/dom-extractor/research/v10/README.md#size-and-latency) · [Rich extraction details](https://github.com/taehnkim/webxtract/blob/main/docs/document-mode.md)
 
 ## License
 

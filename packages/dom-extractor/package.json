@@ -1,6 +1,6 @@
 {
   "name": "webxtract",
-  "version": "0.0.7-defuddle-parity",
+  "version": "0.0.7",
   "author": "Tae Kim <https://taekim.dev>",
   "type": "module",
   "license": "MIT",
