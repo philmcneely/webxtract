@@ -252,7 +252,110 @@ function orderedFields(article) {
   return { ...first, ...fields, bodyBlockIds };
 }
 
-function highlightField(json) {
+// Only top-level output fields with a visible counterpart can jump to the reader.
+function previewTargets(article) {
+  const targets = new Map([
+    ["title", reader.querySelector("header h2 span")],
+    ["authors", reader.querySelector(".wx-author")],
+    ["publishedAt", reader.querySelector(".wx-date")],
+    ["bodyText", body],
+    ["markdown", body],
+    ["html", body],
+  ]);
+  if (article.publishedAtRaw) targets.set("publishedAtRaw", targets.get("publishedAt"));
+  if (article.author) targets.set("author", targets.get("authors"));
+  if (article.published) targets.set("published", targets.get("publishedAt"));
+  if (article.codeBlocks?.length) targets.set("codeBlocks", body.querySelector("pre"));
+  return targets;
+}
+
+let selectedField;
+function clearField() {
+  if (!selectedField) return;
+  const { row, target, shortcut } = selectedField;
+  row.classList.remove("is-linked");
+  target.classList.remove("field-highlight");
+  shortcut?.removeAttribute("aria-current");
+  selectedField = null;
+}
+
+function showField(row, target) {
+  if (!target.isConnected) return;
+  clearField();
+  const key = row.closest(".json-field").dataset.key;
+  const shortcut = jumps.querySelector('[data-key="' + key + '"]');
+  selectedField = { row, target, shortcut };
+  row.classList.add("is-linked");
+  target.classList.add("field-highlight");
+  shortcut?.setAttribute("aria-current", "true");
+  // Move only the reader, keeping the page and JSON key under the pointer still.
+  const offset = target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+  reader.scrollTop = target.closest("header") ? 0 : reader.scrollTop + offset - 24;
+}
+
+function linkField(control, row, target) {
+  const show = () => showField(row, target);
+  control.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse") show();
+  });
+  control.addEventListener("click", show);
+  control.addEventListener("focusin", show);
+}
+
+function linkItem(field, key, target, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "json-key";
+  button.textContent = key.textContent;
+  button.setAttribute("aria-label", label);
+  key.replaceWith(button);
+  linkField(field, field, target);
+}
+
+function linkImageSources(content, images) {
+  // Match by resolved URL, keeping repeated occurrences in article order.
+  const byUrl = new Map();
+  for (const img of body.querySelectorAll("img")) {
+    if (!byUrl.has(img.src)) byUrl.set(img.src, []);
+    byUrl.get(img.src).push(img);
+  }
+  let index = 0;
+  for (const key of content.querySelectorAll(".json-key")) {
+    if (key.textContent !== '"src"') continue;
+    const src = images[index++]?.src;
+    if (!src || !URL.canParse(src, output.url)) continue;
+    const img = byUrl.get(new URL(src, output.url).href)?.shift();
+    if (!img) continue;
+
+    const value = key.nextElementSibling;
+    const field = document.createElement("span");
+    field.className = "json-src";
+    key.before(field);
+    field.append(key, key.nextSibling, value);
+    linkItem(field, key, img, "Show image " + index + (img.alt ? ": " + img.alt : ""));
+  }
+}
+
+function renderFootnotes(notes, comma) {
+  // The extractor emits list items in the same order as the footnotes array.
+  const items = body.querySelectorAll(":scope > section:last-child > ol > li");
+  const fragment = highlightField('"footnotes": [');
+  notes.forEach((note, index) => {
+    const field = document.createElement("span");
+    const json = JSON.stringify(note, null, 2).replaceAll("\n", "\n  ");
+    field.append(highlightField("  " + json + (index < notes.length - 1 ? "," : "")));
+    const key = field.querySelector(".json-key");
+    if (items[index] && key) {
+      field.className = "json-note";
+      linkItem(field, key, items[index], "Show footnote " + note.number);
+    }
+    fragment.append("\n", field);
+  });
+  fragment.append("\n]" + comma);
+  return fragment;
+}
+
+function highlightField(json, row, target) {
   const tokens = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
   const fragment = document.createDocumentFragment();
   let end = 0;
@@ -260,7 +363,13 @@ function highlightField(json) {
     const value = match[0];
     fragment.append(json.slice(end, match.index));
     end = match.index + value.length;
-    const span = document.createElement("span");
+    const linked = match.index === 0 && target;
+    const span = document.createElement(linked ? "button" : "span");
+    if (linked) {
+      span.type = "button";
+      span.title = "Show " + row.dataset.key + " in the preview";
+      linkField(span, row, target);
+    }
     span.className = value.startsWith('"') ? (json[end] === ":" ? "json-key" : "json-string")
       : /^[-\d]/.test(value) ? "json-number" : "json-literal";
     if (match.index === 0 && articleKeys.has(value.slice(1, -1))) {
@@ -298,17 +407,28 @@ function setExpanded(toggle, key, expanded) {
 function jumpToField(key) {
   const row = source.querySelector('[data-key="' + key + '"]');
   if (!row) return;
-  // A collapsed footnote array shows only the first number, not the note itself.
-  if (key === "footnotes") setExpanded(row.querySelector("button"), key, true);
+  const firstItem = row.querySelector(".json-note button, .json-src button");
+  if (firstItem) setExpanded(row.querySelector("button"), key, true);
   row.focus({ preventScroll: true });
   scrollToField(row);
+  if (firstItem) {
+    firstItem.click();
+    return;
+  }
+  const target = previewTargets(output.article).get(key);
+  if (target) showField(row, target);
 }
+
+result.addEventListener("keydown", event => {
+  if (event.key === "Escape") clearField();
+});
 
 for (const button of jumps.children) {
   button.addEventListener("click", () => jumpToField(button.dataset.key));
 }
 
-function renderJson(article) {
+function renderJson(article, highlight) {
+  const targets = previewTargets(article);
   const fragment = document.createDocumentFragment();
   const entries = Object.entries(orderedFields(article)).filter(([, value]) => value !== undefined);
   fragment.append("{");
@@ -320,7 +440,16 @@ function renderJson(article) {
     const content = document.createElement("span");
     content.className = "json-value";
     const comma = index === entries.length - 1 ? "" : ",";
-    content.append(highlightField(JSON.stringify(key) + ": " + JSON.stringify(value, null, 2) + comma));
+    // Keep long article strings out of layout until expanded. Copy uses the full result.
+    const abbreviated = typeof value === "string" && value.length > 1024;
+    function displayValue(expanded) {
+      const shown = abbreviated && !expanded ? value.slice(0, 1024) + "…" : value;
+      const json = JSON.stringify(key) + ": " + JSON.stringify(shown, null, 2) + comma;
+      content.replaceChildren(highlightField(json, row, targets.get(key)));
+    }
+    if (key === "footnotes" && value.length) content.append(renderFootnotes(value, comma));
+    else displayValue(false);
+    if (key === "images" && value.length) linkImageSources(content, value);
 
     const toggle = document.createElement("button");
     toggle.type = "button";
@@ -329,6 +458,8 @@ function renderJson(article) {
     toggle.addEventListener("click", () => {
       const expand = toggle.getAttribute("aria-expanded") !== "true";
       setExpanded(toggle, key, expand);
+      if (!expand && row.contains(selectedField?.row)) clearField();
+      if (abbreviated) displayValue(expand);
       if (!expand && row.getBoundingClientRect().top < sourcePane.getBoundingClientRect().top) {
         scrollToField(row);
       }
@@ -339,6 +470,12 @@ function renderJson(article) {
   });
   fragment.append("\n}");
   source.append(fragment);
+  // Highlight the example without moving focus or scrolling the JSON past its opening rows.
+  const target = targets.get(highlight);
+  if (target) {
+    const row = source.querySelector('[data-key="' + highlight + '"]');
+    if (row) showField(row, target);
+  }
   for (const button of jumps.children) {
     if (button.dataset.key === "footnotes") button.hidden = !article.footnotes?.length;
     button.disabled = article[button.dataset.key] === undefined;
@@ -415,6 +552,7 @@ function revealExample(view, focus) {
   if (!focus) return;
   if (view === "json") {
     if (focus === "footnotes") jumpToField(focus);
+    if (focus === "img") jumpToField("images");
     return;
   }
   const target = body.querySelector(focus === "footnotes" ? "section:last-child" : focus);
@@ -441,6 +579,7 @@ function revealExample(view, focus) {
 }
 
 function renderView(view) {
+  clearField();
   scrollMap = null;
   mirrored.clear();
   result.dataset.view = view;
@@ -452,24 +591,35 @@ function renderView(view) {
   jumps.hidden = !json;
   folds.disconnect();
   result.querySelector(".wx-source").hidden = preview;
-  result.querySelector(".wx-preview").hidden = json;
   result.querySelector(".wx-preview .wx-caption").hidden = preview;
   copy.textContent = "Copy";
   source.replaceChildren();
+  const title = document.createElement("span");
+  title.textContent = article.title || "Untitled";
+  reader.querySelector("h2").replaceChildren(title);
+  const byline = reader.querySelector(".wx-byline");
+  byline.replaceChildren();
+  for (const [name, value] of [
+    ["author", article.authors?.join(", ")],
+    ["date", formatDate(article.publishedAt)],
+  ]) {
+    if (!value && !json) continue;
+    const item = document.createElement("span");
+    item.className = "wx-" + name;
+    if (!value) item.classList.add("wx-missing");
+    item.textContent = value || "No " + name + " found";
+    if (byline.hasChildNodes()) byline.append("  ·  ");
+    byline.append(item);
+  }
+  const markup = view === "markdown" ? marked.parse(article.markdown || "") : article.html;
+  body.replaceChildren(markup ? renderBody(markup, url) : article.bodyText || "No article text found.");
+  reader.scrollTop = 0;
+
   if (!preview) {
     $("source-label").textContent = json ? "JSON" : view === "html" ? "HTML source" : "Markdown source";
-    if (json) renderJson(article);
+    if (json) renderJson(article, output.highlight);
     else source.textContent = article[view] || "";
     sourcePane.scrollTop = 0;
-  }
-  if (!json) {
-    reader.querySelector("h2").textContent = article.title || "Untitled";
-    reader.querySelector(".wx-byline").textContent = [
-      article.authors?.join(", "), formatDate(article.publishedAt),
-    ].filter(Boolean).join("  ·  ");
-    const markup = view === "markdown" ? marked.parse(article.markdown || "") : article.html;
-    body.replaceChildren(markup ? renderBody(markup, url) : article.bodyText || "No article text found.");
-    reader.scrollTop = 0;
   }
   result.hidden = false;
   revealExample(view, output.focus);
@@ -543,7 +693,11 @@ async function runDemo(example, initialLoad = false) {
     if (!article.isArticle && !article.bodyText && !article.html && !article.markdown) {
       throw Error("No article found. This page may require JavaScript or a sign-in.");
     }
-    output = { article, url, focus: initialLoad ? null : example?.dataset.focus };
+    output = {
+      article, url,
+      focus: initialLoad ? null : example?.dataset.focus,
+      highlight: example?.dataset.highlight,
+    };
     result.setAttribute("aria-busy", "false");
     renderView(result.dataset.view);
     original.href = url;

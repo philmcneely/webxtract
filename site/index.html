@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=01c091f4a8" />
+  <link rel="stylesheet" href="./style.css?v=6efa3090a5" />
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position: absolute">
@@ -49,7 +49,7 @@
     <!-- Hero -->
     <section class="hero">
       <h1>A 99KB machine learning library for extracting articles from HTML</h1>
-      <p>I trained a small model that extracts structured fields from raw HTML in <strong>4&nbsp;ms</strong> using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>.</p>
+      <p>A small model that extracts structured fields from raw HTML in 4&nbsp;ms on CPU using a <a href="https://webxtract.taekim.dev/#how-it-works">streaming tokenizer and quantized tree models</a>.</p>
       <button id="copy-install" type="button" aria-label="Copy npm install webxtract">
         <span class="muted">$</span><span id="install-command">npm install webxtract</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="8" y="2.5" width="13" height="15" rx="1"/><path d="M4 7H3v14h12v-1"/></svg>
@@ -77,19 +77,21 @@
           </form>
           <div class="wx-alert" role="alert" hidden></div>
           <div class="wx-examples" role="group" aria-label="Example articles">
+            <button type="button" data-open="markdown" title="Wikipedia · Self-replicating machine"
+              data-url="https://en.wikipedia.org/wiki/Self-replicating_machine">Wikpedia</button>
+            <button type="button" data-open="json" data-default data-highlight="publishedAt" title="Completely Delicious · Chocolate cookies"
+              data-url="https://www.completelydelicious.com/soft-chewy-chocolate-cookies/">Baking recipe</button>
             <button type="button" data-open="markdown" data-focus="table" title="Anthropic · Claude Opus 5.5 benchmarks"
               data-url="https://www.anthropic.com/claude-opus-5-5">Table</button>
-            <button type="button" data-open="markdown" title="Completely Delicious · Chocolate cookies"
-              data-url="https://www.completelydelicious.com/soft-chewy-chocolate-cookies/">Baking recipe</button>
             <button type="button" data-open="markdown" data-focus="blockquote" title="Substack · Climate interviews"
               data-url="https://sustainabilitynews.substack.com/p/whats-next-in-climate-tech-here-are">Blockquotes</button>
             <button type="button" data-open="markdown" data-focus="pre" title="Cloudflare · Rust cache structures"
               data-url="https://blog.cloudflare.com/dns-cache-memory-optimization-1111/">Code blocks</button>
-            <button type="button" data-open="html" data-focus="img" title="Stephen Bay · Landscape photography"
+            <button type="button" data-open="json" data-focus="img" title="Stephen Bay · Landscape photography"
               data-url="https://stephenbayphotography.com/blog/my-creative-process-for-landscape-photography/">Images</button>
             <button type="button" data-open="html" data-focus="section > ol" title="PubMed Central · 36 references"
               data-url="https://pmc.ncbi.nlm.nih.gov/articles/PMC9902068/">Research paper</button>
-            <button type="button" data-open="preview" data-default title="Paul Graham · Nested layout tables"
+            <button type="button" data-open="markdown" title="Paul Graham · Nested layout tables"
               data-url="https://paulgraham.com/schlep.html">Legacy HTML</button>
             <button type="button" data-open="json" data-focus="footnotes" title="Gwern · Design of This Website"
               data-url="https://gwern.net/design">Footnotes</button>
@@ -97,10 +99,10 @@
         </div>
         <div class="wx-bar">
           <div class="wx-views" role="group" aria-label="Output view">
-            <button type="button" data-view="preview" aria-pressed="true">Preview</button>
+            <button type="button" data-view="preview" aria-pressed="false">Preview</button>
             <button type="button" data-view="markdown" aria-pressed="false">Markdown</button>
             <button type="button" data-view="html" aria-pressed="false">HTML</button>
-            <button type="button" data-view="json" aria-pressed="false">JSON</button>
+            <button type="button" data-view="json" aria-pressed="true">JSON</button>
             <a class="wx-original" target="_blank" rel="noopener noreferrer" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 0 1 0 10h-2M8 12h8"/>
@@ -113,7 +115,7 @@
             <span class="wx-time" title="Local extraction time, excluding download">Loading example…</span>
           </span>
         </div>
-        <div class="wx-result" data-view="preview" aria-busy="true" hidden>
+        <div class="wx-result" data-view="json" aria-busy="true" hidden>
           <div class="wx-source" hidden>
             <div class="wx-caption">
               <span id="source-label"></span>
@@ -288,6 +290,6 @@ article = <span class="sf">extract</span>(html, url=<span class="ss">"https://ex
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=a1f28ca0"></script>
+  <script type="module" src="./app.js?v=36251ffd92"></script>
 </body>
 </html>

@@ -462,7 +462,7 @@ button, input {
   visibility: hidden;
 }
 
-#demo .wx-result:is([data-view=html], [data-view=markdown]) {
+#demo .wx-result:not([data-view=preview]) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
@@ -478,7 +478,7 @@ button, input {
   background: #f6f6ee;
 }
 
-#demo .wx-result:not([data-view=json]) .wx-source {
+#demo .wx-result .wx-source {
   border-right: 1px solid var(--rule);
 }
 
@@ -549,7 +549,40 @@ button, input {
   grid-template-columns: 2ch minmax(0, 1fr);
   align-items: start;
 }
-.json-field:focus {
+#demo .json-value button.json-key {
+  display: inline;
+  color: #512455;
+  font-weight: 600;
+  line-height: inherit;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+#demo .json-field.is-linked .json-key,
+#demo :is(.json-src, .json-note).is-linked .json-key,
+#demo #json-jumps button[aria-current] { color: var(--accent); background: var(--accent-soft); }
+.json-src, .json-note { cursor: pointer; }
+.json-src.is-linked, .json-note.is-linked {
+  background: var(--accent-soft);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+#demo .wx-body img.field-highlight {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+#demo .wx-missing { font-style: italic; }
+#demo .field-highlight {
+  background: color-mix(in srgb, var(--accent) 14%, var(--sheet));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, var(--sheet));
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+#demo .wx-body.field-highlight, #demo .wx-body .field-highlight {
+  box-shadow: -4px 0 var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.json-field:focus { outline: none; }
+.json-field.is-linked {
   outline: none;
   background: var(--accent-soft);
   box-shadow: -3px 0 var(--accent);
@@ -558,25 +591,25 @@ button, input {
   grid-column: 2;
   white-space: pre-wrap;
 }
-.json-field button[aria-expanded=false] + .json-value {
+.json-field > button[aria-expanded=false] + .json-value {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
-#demo .json-field button {
+#demo .json-field > button {
   width: 24px;
   height: 1lh;
   justify-self: end;
   color: var(--accent);
   border-radius: 4px;
 }
-#demo .json-field button[aria-expanded=true] {
+#demo .json-field > button[aria-expanded=true] {
   position: sticky;
   top: calc(-1 * var(--source-padding));
 }
-#demo .json-field button:hover { background: var(--accent-soft); }
-.json-field button::before {
+#demo .json-field > button:hover { background: var(--accent-soft); }
+.json-field > button::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -584,7 +617,7 @@ button, input {
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg);
 }
-.json-field button[aria-expanded=true]::before { transform: rotate(45deg); }
+.json-field > button[aria-expanded=true]::before { transform: rotate(45deg); }
 
 #demo article {
   padding: 23px 24px 36px;
@@ -644,11 +677,16 @@ button, input {
 #demo .wx-body th { text-align: left; }
 #demo .wx-body hr { border: 0; border-top: 1px solid var(--rule); }
 
+@container (min-width: 721px) and (max-width: 940px) {
+  #demo [data-view=json] .wx-caption { padding-inline: 12px; gap: 4px; }
+  #demo #json-jumps { margin-left: 0; padding-left: 3px; }
+  #demo #json-jumps button { padding-inline: 4px; }
+}
 @container (max-width: 720px) {
-  #demo .wx-result:is([data-view=html], [data-view=markdown]) {
+  #demo .wx-result:not([data-view=preview]) {
     grid-template-columns: minmax(0, 1fr);
   }
-  #demo .wx-result:not([data-view=json]) .wx-source {
+  #demo .wx-result .wx-source {
     height: 32vh;
     border-right: none;
     border-bottom: 1px solid var(--rule);
@@ -671,6 +709,10 @@ button, input {
   #demo [data-view=preview] article { padding-top: 22px; font-size: 16px; }
 }
 
+@container (max-width: 420px) {
+  #demo [data-view=json] .wx-source .wx-caption { flex-wrap: wrap; height: auto; padding-block: 4px; }
+  #demo #json-jumps { order: 3; flex-basis: 100%; border: none; padding-left: 0; justify-content: space-between; }
+}
 @container (max-width: 380px) {
   #demo [data-view=json] .wx-caption { gap: 4px; font-size: 11px; padding-inline: 8px; }
   #demo #json-jumps button { padding-inline: 3px; }
