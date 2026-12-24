@@ -94,106 +94,44 @@ button, input {
   color: var(--accent);
 }
 
-/* Hero */
+/* Compact hero */
+.brand { font-size: 17px; }
+.topnav { font-size: 13px; gap: 28px; }
+.project-link { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-strong); }
+.hero { margin: 38px 0 20px; }
 .hero h1 {
-  text-wrap: balance;
-  margin: 0 0 0.25rem;
-  font-size: clamp(1.4rem, 2.5vw, 1.9rem);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  color: var(--accent);
+  margin: 0; font-size: clamp(23px, 2.62vw, 28px); line-height: 1.27;
+  letter-spacing: -.035em; color: var(--accent); font-weight: 600; text-wrap: balance;
+}
+.hero p { text-wrap: pretty; font-size: 16px; letter-spacing: -.025em; margin: 14px 0 0; }
+.hero strong { color: var(--ink-strong); font-weight: 700; }
+.hero a { text-decoration: underline dotted var(--line-bright); text-underline-offset: .23em; }
+.hero a:hover { color: var(--accent); text-decoration-color: currentColor; }
+#copy-install {
+  width: 100%; margin-top: 22px;
+  cursor: pointer; position: relative; display: flex; align-items: center; gap: 10px;
+  padding: 0 15px; height: 45px; background: var(--paper-raised);
+  border: 1px solid var(--line); border-radius: 3px; font-size: 15px; color: var(--ink-strong);
+}
+#copy-install svg { color: var(--muted); width: 20px; margin-left: auto; }
+#install-feedback:not(.visible) { display: none; }
+#install-feedback.visible { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper-raised); }
+#copy-install:hover { border-color: var(--accent); }
+@media(max-width: 870px) {
+  .hero { margin: 27px 0 18px; }
+  #copy-install { margin-top: 18px; }
+  .topbar { flex-wrap: wrap; gap: 12px; margin-bottom: 0; }
+  .topnav { flex-wrap: wrap; gap: 10px 18px; }
+}
+@media(max-width: 575px) {
+  .hero p { font-size: 14px; margin-top: 10px; }
+  .topnav { font-size: 12px; gap: 8px 14px; }
+  .topnav .project-link svg { display: none; }
 }
 
-.hero-links {
-  display: flex;
-  align-items: center;
-  gap: 1.15rem;
-  margin: 0 0 1.25rem;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.project-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4em;
-  white-space: nowrap;
-}
-
-.hero-links a {
-  color: var(--ink);
-  border-bottom: 1px dashed var(--line-bright);
-  padding-bottom: 1px;
-}
-
-.hero-links a:hover {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.subtitle {
-  margin: 0 0 0.75rem;
-  color: var(--ink);
-}
-
-.subtitle-secondary {
-  margin: 0 0 1.4rem;
-  color: var(--muted);
-}
-
-.dotted-link {
-  color: var(--ink-strong);
-  border-bottom: 1.5px dotted var(--line-bright);
-  padding-bottom: 1px;
-  transition: color 120ms ease, border-color 120ms ease;
-}
-
-.dotted-link:hover {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.hl {
-  color: var(--ink-strong);
-  font-weight: 500;
-}
-
-/* Install snippet */
-.install-box {
-  display: flex;
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border: 1px dashed var(--line);
-  background: #e3e1d6;
-  padding: 0.5rem 0.9rem;
-  font-size: clamp(14px, 4vw, 16px);
-  color: var(--ink-strong);
-  margin-bottom: 1.1rem;
-}
-
-.install-box:is(:hover, :focus-visible) {
-  border-color: var(--accent);
-}
-
-#install-feedback {
-  font-size: 12px;
-  color: var(--accent);
-  opacity: 0;
-}
-
-.install-box:is(:hover, :focus-visible) #install-feedback,
-#install-feedback.visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  #install-feedback { opacity: 1; }
-}
+.dataset-note { margin: -6px 0 24px; text-align: right; color: var(--muted); font-size: 12px; }
+.dataset-note a { color: var(--accent); }
+.dataset-note a:hover { text-decoration: underline; }
 
 /* API code box */
 .code-box {
