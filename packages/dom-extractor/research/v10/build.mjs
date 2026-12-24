@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { zlibAsync } from "@gfx/zopfli";
 import { skipRuns } from "./tokenizer.mjs";
-import { specialize, packedWeights } from "./compile.mjs";
+import { specialize, packedWeights, markdownCore } from "./compile.mjs";
 import { generate } from "./entities.mjs";
 
 const { version } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url)));
@@ -38,6 +38,9 @@ for (const platform of ["node", "browser"]) {
       {
         name: "entities",
         setup(b) {
+          b.onLoad({ filter: /[/\\]marked\.esm\.js$/ }, ({ path }) => ({
+            contents: markdownCore(fs.readFileSync(path, "utf8")),
+          }));
           const browser = platform === "browser";
           b.onLoad({ filter: /generated[/\\]decode-data-html\.js$/ }, () =>
             generate(browser),

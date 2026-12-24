@@ -32,13 +32,13 @@ function inputs(remap) {
     for (let n = data[i++]; n > 0; n--) visit();
     all.push(fields);
   }
-  if (i !== data.length || all.length !== 8)
+  if (i !== data.length || all.length !== 9)
     throw Error("Unknown checkpoint layout");
   return remap ? data : all;
 }
-const [, title, author, date, root, semantic, structure] = inputs();
-const mask = new Set([...semantic, ...structure]);
-// The body score averages two forests, so both must address the same
+const [, title, author, date, root, semantic, structure, , passage] = inputs();
+const mask = new Set([...semantic, ...structure, ...passage]);
+// All three block forests must address the same
 // compact feature vector. Remap split indices only, never thresholds or leaves.
 const compact = (set) => Array.from(set).sort((a, b) => a - b);
 const rootSlots = compact(root),
@@ -50,6 +50,8 @@ export const packedWeights = inputs([
   null,
   rootSlots,
   bodySlots,
+  bodySlots,
+  null,
   bodySlots,
 ]);
 const metadata = new Set([...title, ...date]);
@@ -151,10 +153,11 @@ function lower(source, name) {
     add("inner", 10);
     add("outer", 10);
     add("doc", 13);
+    add("section", 8);
     if (
       !start ||
       !end ||
-      list.length !== 129 ||
+      list.length !== 137 ||
       Math.max(...mask) >= list.length
     )
       throw Error("Unexpected model dimensions");
@@ -191,3 +194,18 @@ export const specialize = {
     );
   },
 };
+
+// Marked also instantiates a global plugin registry on import. Project
+// just the synchronous primitives used by the HTML renderer, letting
+// esbuild tree-shake the registry, hooks and async extension machinery.
+export function markdownCore(source) {
+  const { body } = parse(source, { ecmaVersion: "latest", sourceType: "module" });
+  const bindings = body.find(n => n.type === "ExportNamedDeclaration").specifiers;
+  const local = name => bindings.find(s => s.exported.name === name).local.name;
+  const ctor = local("Marked");
+  const singleton = body.find(n => n.type === "VariableDeclaration" &&
+    n.declarations.some(d => d.init?.type === "NewExpression" && d.init.callee.name === ctor));
+  if (!singleton) throw Error("Expected Marked's ESM singleton");
+  const named = ["Lexer", "Parser", "Renderer"].map(k => local(k) + " as " + k);
+  return source.slice(0, singleton.start) + "export {" + named.join(",") + "};";
+}

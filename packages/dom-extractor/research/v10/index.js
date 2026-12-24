@@ -227,7 +227,24 @@ function documentRoot(f, articles, selected) {
 function selection(f, selected, notes, clip) {
   const articles = f.root.findAll("article");
   const whole = documentRoot(f, articles, selected);
-  if (whole) return { main: whole, bounds: new Set() };
+  if (whole) {
+    // A publishing wrapper can also contain navigation after the article.
+    if (clip && selected.length && !whole.context.isHidden) {
+      let links = 0, chrome = false;
+      for (let i = selected.at(-1) + 1; i < f.blocks.length; i++) {
+        const b = f.blocks[i];
+        if (b.element.nodeId > whole.stop) break;
+        if (b.element.nodeId < whole.nodeId) continue;
+        if (b.linkWordCount && b.linkWordCount * 2 >= b.wordCount) links++;
+        chrome ||= b.context.chromeClassFlags.size > 0;
+      }
+      if (links >= 3 && chrome) {
+        const picked = selected.map(i => f.blocks[i]);
+        return spanRange(whole, f.root.order, f.root, f.blocks, notes, picked, true);
+      }
+    }
+    return { main: whole, bounds: new Set() };
+  }
   const landmark = articles.length === 1 && !articles[0].auxiliary ? articles[0] : f.root.find("main");
   // A complete document needs a container. For article spans the
   // block models already provide its boundaries, so skip the root forest.
@@ -402,41 +419,92 @@ function restoreProse(f, selected, scores) {
 // and single-block documents. Use one contiguous run of sibling prose as
 // independent evidence. Weight the block votes by unlinked text, so menu
 // labels and isolated high-confidence fragments cannot carry a section.
-function recoverProse(blocks, scores, page) {
-  let best, parent, start, sum, longest, weight = 0, words = 0;
+function recoverProse(f, scores, page) {
+  const blocks = f.blocks;
+  const heading = f.root.find("h1");
+  const article = f.meta.ogType === "article" || f.meta.jsonldArticles.length;
+  let best, parent, start, sum, local, longest, weight = 0, words = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     // Preformatted essays are common in old HTML, but so are raw
     // numeric dumps and programs. Require sentence evidence in a pre.
     if (!contentBlock(b) || !/^(p|div|#inline|blockquote|pre|table)$/.test(b.tag) ||
         (b.tag === "pre" && !/\p{L}(?:[.!?](?:\s|$)|[。！？])/u.test(b.text)) ||
-        (b.tag === "table" && !b.element.find("p") && !b.element.find("br"))) {
+        (b.tag === "table" && !b.element.find("p") && !b.element.find("br") && !/[.!?。！？]/.test(b.text))) {
       words = 0;
       continue;
     }
     if (!words || b.element.parent !== parent) {
       parent = b.element.parent;
       start = i;
-      sum = words = longest = 0;
+      local = sum = words = longest = 0;
     }
     const n = b.wordCount - b.linkWordCount;
     longest = Math.max(longest, n);
     words += n;
     sum += scores[i] * n;
+    local += forests.passage(f.body[i].x) * n;
     // Many short product names can also add up to a long run.
-    if (longest < 15 || words < (start === i ? 60 : 40) || sum <= weight) continue;
+    if (longest < 15 || sum <= weight) continue;
     const vote = sum / words;
-    // On a single long block the page classifier lacks paragraph counts
-    // and neighbors. Trust the local vote there. Otherwise require both
-    // classifiers to support promoting a previously rejected page.
+    const sentence = /[.!?。！？]/.test(b.text);
+    // For brief stories, require a heading or article metadata plus
+    // sentence evidence and agreement between the two predictions.
+    const anchored = (article || heading && heading.nodeId < b.element.nodeId) && sentence;
+    const corroborated = vote >= 0.5 && local >= words * 0.5;
+    // A heading alone does not distinguish a list of cards from a story.
+    // Require one main heading for short copy when multiple posts compete.
+    const brief = anchored && corroborated && !f.meta.ogType?.startsWith("product") &&
+      (f.doc[6] <= 1 || f.doc[4] === 1 && !!f.meta.ogTitle);
+    if (!brief && words < (start === i ? 60 : 40)) continue;
     let confidence = page;
-    if (page < 0.5)
-      confidence = blocks.length === 1 && words >= 160 ? vote : (page + vote) / 2;
+    if (page < 0.5) {
+      const sustained = start !== i || words >= 80 && sentence;
+      confidence = brief || sustained && corroborated || blocks.length === 1 && words >= 160
+        ? vote : (page + vote) / 2;
+    }
     if (vote < 0.25 || confidence < 0.5) continue;
-    best = { start, end: i, confidence };
+    best = { start, end: i, confidence, brief };
     weight = sum;
   }
   return best;
+}
+
+// Score substantial blocks first. Run the region model on the entire
+// page only if it finds enough missing prose to change the selection.
+// Preserve strong paragraphs and keep article replies separate.
+function passageScores(f, raw) {
+  const alt = [];
+  let mass = 0, added = 0, lost = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const b = f.blocks[i], w = b.wordCount - b.linkWordCount;
+    if (raw[i] >= 0.5) {
+      mass += b.wordCount;
+    } else if (w >= 15 && !b.isHidden && !b.context.chromeClassFlags.has("comment") &&
+        !b.context.chromeClassFlags.has("sidebar") && b.unique &&
+        !/^h[1-6]$/.test(b.tag) && (alt[i] = forests.passage(f.body[i].x)) >= 0.5) {
+      added += w;
+    }
+  }
+  if (mass && !added) return { scores: raw, mass };
+  if (mass && added <= mass / 4) {
+    for (let i = 0; i < raw.length; i++) {
+      const b = f.blocks[i], w = b.wordCount - b.linkWordCount;
+      if (raw[i] >= 0.5 && w >= 15 && (alt[i] = forests.passage(f.body[i].x)) < 0.25) lost += w;
+    }
+    if (added + lost <= mass / 4) return { scores: raw, mass };
+  }
+  const scores = raw.map((p, i) => {
+    const b = f.blocks[i];
+    if (mass && (
+      (p >= 0.85 && b.tag === "p") ||
+      (!b.unique && b.wordCount >= 15) ||
+      b.context.chromeClassFlags.has("comment") ||
+      (b.wordCount < 15 && p < 0.25 && (i === raw.length - 1 || !i))
+    )) return p;
+    return (2 * (alt[i] ?? forests.passage(f.body[i].x)) + p) / 3;
+  });
+  return { scores, mass };
 }
 
 const enc = new TextEncoder();
@@ -457,13 +525,18 @@ export async function extract(html, options = {}) {
     throw TypeError("url must be a string or null");
   const start = performance.now(),
     f = features(html, formats.rich, url);
-  const scores = f.body.map(b => forests.body(b.x));
-  const page = pageScore(f, scores);
+  const raw = f.body.map(b => forests.body(b.x));
+  const page = pageScore(f, raw);
+  let { scores, mass } = passageScores(f, raw);
   let selected = [];
   for (let i = 0; i < scores.length; i++)
     if (scores[i] >= 0.5) selected.push(i);
+  if (!selected.length && mass) {
+    scores = raw;
+    for (let i = 0; i < raw.length; i++) if (raw[i] >= 0.5) selected.push(i);
+  }
   const fallback = page < 0.5 || !selected.length
-    ? recoverProse(f.blocks, scores, page)
+    ? recoverProse(f, raw, page) ?? (scores !== raw ? recoverProse(f, scores, page) : null)
     : null;
   const p = fallback?.confidence ?? page;
   const isArticle = p >= 0.5;
@@ -479,6 +552,17 @@ export async function extract(html, options = {}) {
   if (fallback && !selected.length) {
     for (let i = fallback.start; i <= fallback.end; i++) selected.push(i);
   }
+  // A positive page decision can still yield no blocks when averaging
+  // incompatible predictions. In that case trust the independent passage
+  // vote for visible, low-link copy, leaving rich region ranking intact.
+  if (isArticle && !selected.length) {
+    for (let i = 0; i < f.blocks.length; i++) {
+      const b = f.blocks[i];
+      if (!b.isHidden && !b.context.inNav && !b.context.inFooter &&
+          !b.context.inButton && b.linkWordCount * 2 < b.wordCount &&
+          forests.passage(f.body[i].x) >= 0.5) selected.push(i);
+    }
+  }
   // A short UI label can outrank a single unwrapped post. Require a
   // unique substantial low-link block inside an explicit article.
   if (isArticle && selected.length <= 1 && (f.blocks[selected[0]]?.wordCount || 0) < 5) {
@@ -488,7 +572,8 @@ export async function extract(html, options = {}) {
   }
   // A recovered run may cover just one part of a longer document.
   // Let the rich renderer keep ranking complete regions on these pages.
-  const clip = !fallback && isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
+  const bounded = !fallback || (fallback.brief && (f.doc[6] <= 1 || selected.length === 1));
+  const clip = !!mass && bounded && isArticle && selected.length > 0 && forests.complete(f.doc) < 0.5;
   if (isArticle && selected.length) {
     selected = continueSection(f.blocks, selected, scores);
     restoreProse(f, selected, scores);

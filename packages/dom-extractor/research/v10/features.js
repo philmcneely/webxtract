@@ -276,6 +276,12 @@ export function features(html, document = true, url = null) {
     counts.set(b.text, (counts.get(b.text) || 0) + 1);
     links += b.linkWordCount;
     if (b.wordCount > blocks[longest].wordCount) longest = i;
+    // Long unlinked passages support their closest containers most.
+    // Use the existing ancestry walk. A sidebar must not win simply by
+    // contributing many short links.
+    const c = b.context;
+    const evidence = b.isHidden || c.inNav || c.inFooter || c.inAside ||
+      c.chromeClassFlags.size ? 0 : (b.wordCount - b.linkWordCount) ** 2 / b.wordCount;
     const path = paths[i] = [];
     for (let p = b.element; p && p !== end; p = p.parent) {
       let z = byNode[p.nodeId];
@@ -284,6 +290,7 @@ export function features(html, document = true, url = null) {
           node: p,
           first: i,
           last: i,
+          density: 0,
           count: 0,
           words: 0,
           linked: 0,
@@ -293,6 +300,7 @@ export function features(html, document = true, url = null) {
         };
         stats.push(z);
       }
+      if (path.length && path.length <= 5) z.density += evidence / path.length;
       path.push(z);
       z.last = i;
       z.count++;
@@ -444,9 +452,36 @@ export function features(html, document = true, url = null) {
   const prefix = [0];
   for (const b of blocks)
     prefix.push(prefix.at(-1) + b.wordCount - b.linkWordCount);
+  // Downweight containers dominated by navigation. Compare within this
+  // page so the strength of the winning region is independent of its size.
+  let peak = 0, winner;
+  for (const z of stats) {
+    z.density *= 1 - z.linked / z.words;
+    if (z.density > peak) {
+      peak = z.density;
+      winner = z;
+    }
+  }
+  peak ||= 1;
   const body = blocks.map((b, i) => {
     const p = b.element,
       c = b.context;
+    const path = paths[i];
+    let rel = 0;
+    for (let j = 1; j < path.length && j <= 5; j++)
+      rel = Math.max(rel, path[j].density);
+    const free = b.wordCount - b.linkWordCount;
+    b.unique = counts.get(b.text) === 1;
+    const section = [
+      free,
+      b.text.length / b.wordCount,
+      free / peak,
+      Math.max(-1, path.indexOf(winner, 1) - 1),
+      rel / peak,
+      (path[1]?.density || 0) / peak,
+      (path[2]?.density || 0) / peak,
+      peak,
+    ];
     const f = [
       ...structural(p),
       ...depthStats(paths[i]),
@@ -512,6 +547,7 @@ export function features(html, document = true, url = null) {
       f.push(...(z ? summary(z) : Array(10).fill(0)));
     }
     f.push(...doc);
+    f.push(...section);
     return { x: f.map(Number), value: b.text };
   });
   return {

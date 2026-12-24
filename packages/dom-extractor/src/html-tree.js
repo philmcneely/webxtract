@@ -13,7 +13,7 @@ export const VOID_ELEMENTS = new Set([
 ]);
 export const RAW_TEXT_TAGS = new Set(["script", "style"]);
 export const NON_VISIBLE_TAGS = new Set([
-  "head", "script", "style", "noscript", "template", "svg", "canvas", "iframe",
+  "head", "script", "style", "noscript", "template", "svg", "canvas", "iframe", "marquee", "select", "textarea",
 ]);
 export const BLOCK_TAGS = new Set([
   "address", "article", "aside", "blockquote", "body", "caption", "dd", "details",
@@ -1220,6 +1220,14 @@ export function extractBlocks(root, datelines) {
               break;
             }
           }
+        }
+        // Unwrap a presentation shell or an interactive layout, never
+        // a labelled data grid. Preserve single-row essays with breaks.
+        if (!cl && (cur.attrs.role === "presentation" ||
+            ((cur.find("textarea") || (rows.length > 1 || !cur.find("br")) &&
+              cur.findAll("table").length > 1) && !hasTableSemantics(cur)))) {
+          cl = true;
+          cur.proseLayout = true;
         }
       }
       if (cb) hasBlockDesc.add(cur.nodeId);

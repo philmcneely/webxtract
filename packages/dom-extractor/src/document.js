@@ -38,7 +38,7 @@ function ignored(n) {
   const { tag: t, attrs: a } = n,
     c = cls(n);
   if (
-    /^(head|meta|title|script|style|template|canvas|form|input|select|textarea|button|nav|footer|object|embed|iframe|audio|video)$/.test(
+    /^(head|meta|title|script|style|template|canvas|form|input|select|textarea|marquee|button|nav|footer|object|embed|iframe|audio|video)$/.test(
       t,
     )
   )
