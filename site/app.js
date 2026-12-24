@@ -796,6 +796,7 @@ function renderHtmlSource(html) {
   source.append(fragment);
 }
 
+const exampleInset = 22;
 let scrollMap;
 const mirrored = new Map();
 
@@ -835,6 +836,12 @@ function syncScroll(event) {
   const previous = mirrored.get(from);
   mirrored.delete(from);
   if (previous === top) return;
+  // Browser scroll anchoring can move the reader as images above the example
+  // load. If the highlighted block stayed in place, leave its source alone.
+  if (from === reader && selectedField) {
+    const offset = selectedField.target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+    if (Math.abs(offset - exampleInset) < 1) return;
+  }
   const i = from === sourcePane ? 0 : 1;
   const to = i === 0 ? reader : sourcePane;
   const points = scrollMap ??= measureScrollMap();
@@ -864,15 +871,16 @@ function revealExample(view, focus) {
   const target = body.querySelector(focus === "footnotes" ? "section:last-child" : focus);
   if (!target) return;
   if (view === "preview") {
-    reader.scrollTop += target.getBoundingClientRect().top - reader.getBoundingClientRect().top - 22;
+    reader.scrollTop += target.getBoundingClientRect().top - reader.getBoundingClientRect().top - exampleInset;
     return;
   }
   const anchor = sourceAnchors.get(target);
   if (!anchor) return;
   for (const [pane, item] of [[sourcePane, anchor], [reader, target]]) {
-    pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - 22;
+    pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - exampleInset;
     mirrored.set(pane, pane.scrollTop);
   }
+  if (focus === "blockquote" || focus === "table") showField(anchor, target);
 }
 
 function renderView(view) {
@@ -930,8 +938,10 @@ function renderView(view) {
     sourcePane.scrollTop = 0;
   }
   result.hidden = false;
-  // Keep the YAML visible even for examples that normally jump to a block.
-  if (view !== "markdown" || !frontmatter.checked) revealExample(view, output.focus);
+  // The Blockquotes example opens at the first quote even with YAML enabled.
+  if (view !== "markdown" || !frontmatter.checked || output.focus === "blockquote") {
+    revealExample(view, output.focus);
+  }
 }
 
 for (const button of views) {
